@@ -24,53 +24,36 @@
             color: var(--text-primary);
             padding: 20px;
         }
-        header {
-            text-align: center;
-            margin-bottom: 30px;
-            padding-bottom: 20px;
-            border-bottom: 2px solid var(--bg-card);
-        }
+        header { text-align: center; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 2px solid var(--bg-card); }
         h1 { font-size: 2rem; margin-bottom: 10px; }
         .subtitle { color: var(--text-secondary); font-size: 1rem; }
         
-        .kpi-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 20px;
-            margin-bottom: 30px;
+        .debug-box {
+            background: #000;
+            color: #0f0;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 0.85rem;
+            white-space: pre-wrap;
+            max-height: 300px;
+            overflow-y: auto;
         }
-        .kpi-card {
-            background: var(--bg-card);
-            padding: 20px;
-            border-radius: 12px;
-            border-left: 5px solid var(--accent);
-        }
+        
+        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .kpi-card { background: var(--bg-card); padding: 20px; border-radius: 12px; border-left: 5px solid var(--accent); }
         .kpi-card.danger { border-left-color: var(--danger); }
         .kpi-card.warning { border-left-color: var(--warning); }
         .kpi-title { font-size: 0.9rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 1px; }
         .kpi-value { font-size: 2.5rem; font-weight: bold; margin: 10px 0; }
         .kpi-sub { font-size: 0.85rem; color: var(--text-secondary); }
 
-        .charts-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
-            gap: 20px;
-            margin-bottom: 30px;
-        }
-        .chart-container {
-            background: var(--bg-secondary);
-            padding: 20px;
-            border-radius: 12px;
-            height: 400px;
-        }
+        .charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .chart-container { background: var(--bg-secondary); padding: 20px; border-radius: 12px; height: 400px; }
         .chart-title { font-size: 1.2rem; margin-bottom: 15px; text-align: center; }
 
-        .table-container {
-            background: var(--bg-secondary);
-            padding: 20px;
-            border-radius: 12px;
-            overflow-x: auto;
-        }
+        .table-container { background: var(--bg-secondary); padding: 20px; border-radius: 12px; overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; margin-top: 15px; }
         th, td { padding: 12px; text-align: left; border-bottom: 1px solid var(--bg-card); }
         th { background: var(--bg-card); color: var(--text-secondary); font-weight: 600; }
@@ -86,29 +69,28 @@
 </head>
 <body>
     <header>
-        <h1>📊 Dashboard de Revisiones de Calidad</h1>
-        <p class="subtitle">Análisis de defectos, KPIs por telar y áreas de planta</p>
+        <h1>Dashboard de Revisiones de Calidad</h1>
+        <p class="subtitle">Analisis de defectos, KPIs por telar y areas de planta</p>
     </header>
 
-    <div id="loading" class="loading">Cargando datos del servidor...</div>
+    <div id="debug" class="debug-box">[DIAGNOSTICO] Iniciando...</div>
+    <div id="loading" class="loading">Cargando datos...</div>
     <div id="error" class="error" style="display: none;"></div>
 
     <div id="dashboard" style="display: none;">
         <div class="kpi-grid" id="kpi-grid"></div>
-        
         <div class="charts-grid">
             <div class="chart-container">
-                <div class="chart-title">Puntos Totales por Telar (Peores primero)</div>
+                <div class="chart-title">Puntos Totales por Telar (Top 10 peores)</div>
                 <canvas id="chartTelar"></canvas>
             </div>
             <div class="chart-container">
-                <div class="chart-title">Distribución de Puntos por Área</div>
+                <div class="chart-title">Distribucion de Puntos por Area</div>
                 <canvas id="chartArea"></canvas>
             </div>
         </div>
-
         <div class="table-container">
-            <div class="chart-title">Top 10 Lotes con Peor Calidad (Mayor Puntos/100m²)</div>
+            <div class="chart-title">Top 10 Lotes con Peor Calidad</div>
             <table id="tableLotes">
                 <thead>
                     <tr>
@@ -117,7 +99,7 @@
                         <th>Telar</th>
                         <th>Estilo</th>
                         <th>Referencia</th>
-                        <th>Puntos/100m²</th>
+                        <th>Puntos/100m2</th>
                         <th>Alerta</th>
                     </tr>
                 </thead>
@@ -128,46 +110,93 @@
 
     <script>
         const BASE_PATH = 'data/';
+        const ARCHIVOS = [
+            'resumen_telar.csv',
+            'resumen_area.csv',
+            'resumen_top_lotes.csv'
+        ];
         
-        function loadData() {
-            Promise.all([
-                new Promise(resolve => Papa.parse(BASE_PATH + 'resumen_telar.csv', { download: true, header: true, complete: resolve })),
-                new Promise(resolve => Papa.parse(BASE_PATH + 'resumen_area.csv', { download: true, header: true, complete: resolve })),
-                new Promise(resolve => Papa.parse(BASE_PATH + 'resumen_top_lotes.csv', { download: true, header: true, complete: resolve }))
-            ]).then(([telarRes, areaRes, lotesRes]) => {
-                if (telarRes.errors.length > 0 || areaRes.errors.length > 0) {
-                    throw new Error("Error al leer los archivos CSV. Verifica que el pipeline haya generado los datos.");
-                }
-                renderDashboard(telarRes.data, areaRes.data, lotesRes.data);
-              }).catch(err => {
-        console.error("ERROR DETALLADO DEL DASHBOARD:", err);
-        document.getElementById('loading').style.display = 'none';
-        document.getElementById('error').style.display = 'block';
-        
-        let mensaje = 'Error: ' + err.message;
-        if (err.message.includes("Failed to fetch") || err.message.includes("NetworkError")) {
-            mensaje += "\n\n⚠️ POSIBLE CAUSA: Estás abriendo este archivo localmente (doble clic).";
-            mensaje += "\nLos navegadores bloquean la lectura de CSV en modo local (file://).";
-            mensaje += "\n✅ SOLUCIÓN: Abre este dashboard usando la URL de Netlify.";
-        } else if (err.message.includes("está vacío")) {
-            mensaje += "\n\n⚠️ POSIBLE CAUSA: Los archivos CSV no tienen datos.";
-            mensaje += "\n✅ SOLUCIÓN: Ejecuta 'python pipeline_unificado.py' y vuelve a subir los cambios.";
+        const debug = document.getElementById('debug');
+        function log(msg) {
+            debug.textContent += '\n' + msg;
+            console.log(msg);
         }
-        
-        document.getElementById('error').innerText = mensaje + "\n\n(Detalles técnicos en la consola F12)";
-    });
+
+        async function probarArchivo(ruta) {
+            try {
+                log(`[TEST] Probando: ${ruta}`);
+                const resp = await fetch(ruta);
+                log(`  -> Status: ${resp.status} ${resp.statusText}`);
+                log(`  -> Content-Type: ${resp.headers.get('content-type')}`);
+                if (!resp.ok) {
+                    log(`  -> ERROR: Archivo no encontrado (404)`);
+                    return null;
+                }
+                const texto = await resp.text();
+                log(`  -> Tamano: ${texto.length} bytes`);
+                log(`  -> Primeras 100 chars: ${texto.substring(0, 100).replace(/\n/g, ' | ')}`);
+                return texto;
+            } catch (e) {
+                log(`  -> EXCEPTION: ${e.message}`);
+                return null;
+            }
+        }
+
+        async function loadData() {
+            log(`[INFO] URL actual: ${window.location.href}`);
+            log(`[INFO] BASE_PATH: ${BASE_PATH}`);
+            log(`[INFO] Probando ${ARCHIVOS.length} archivos...\n`);
+            
+            const resultados = {};
+            for (const archivo of ARCHIVOS) {
+                const ruta = BASE_PATH + archivo;
+                const texto = await probarArchivo(ruta);
+                resultados[archivo] = texto;
+            }
+            
+            // Verificar si todos se cargaron
+            const fallidos = Object.entries(resultados).filter(([k, v]) => v === null);
+            if (fallidos.length > 0) {
+                log(`\n[ERROR] ${fallidos.length} archivo(s) no se pudieron cargar:`);
+                fallidos.forEach(([k, v]) => log(`  - ${k}`));
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('error').style.display = 'block';
+                document.getElementById('error').innerHTML = `
+                    <h2>No se pudieron cargar los datos</h2>
+                    <p>Archivos fallidos: ${fallidos.map(f => f[0]).join(', ')}</p>
+                    <p>Revisa la consola (F12) y el cuadro verde de arriba para ver los detalles.</p>
+                    <p><strong>Posibles causas:</strong></p>
+                    <ul style="text-align: left; display: inline-block;">
+                        <li>Los archivos no existen en Netlify (revisa GitHub)</li>
+                        <li>La ruta BASE_PATH es incorrecta</li>
+                        <li>Netlify no está publicando la carpeta correcta</li>
+                    </ul>
+                `;
+                return;
+            }
+            
+            log(`\n[OK] Todos los archivos cargados correctamente`);
+            
+            // Parsear con PapaParse
+            const telarRes = Papa.parse(resultados['resumen_telar.csv'], { header: true, skipEmptyLines: true });
+            const areaRes = Papa.parse(resultados['resumen_area.csv'], { header: true, skipEmptyLines: true });
+            const lotesRes = Papa.parse(resultados['resumen_top_lotes.csv'], { header: true, skipEmptyLines: true });
+            
+            log(`[OK] Telares: ${telarRes.data.length} filas`);
+            log(`[OK] Areas: ${areaRes.data.length} filas`);
+            log(`[OK] Lotes: ${lotesRes.data.length} filas`);
+            
+            renderDashboard(telarRes.data, areaRes.data, lotesRes.data);
         }
 
         function renderDashboard(telares, areas, lotes) {
             document.getElementById('loading').style.display = 'none';
             document.getElementById('dashboard').style.display = 'block';
 
-            // Filtrar datos vacíos
             telares = telares.filter(r => r.telar && r.telar.trim() !== '');
             areas = areas.filter(r => r.area && r.area.trim() !== '');
             lotes = lotes.filter(r => r.id_revision && r.id_revision.trim() !== '');
 
-            // 1. KPIs
             const totalPuntos = telares.reduce((sum, r) => sum + (parseFloat(r.puntos_total) || 0), 0);
             const peorTelar = telares.length > 0 ? telares[0] : null;
             const areaCritica = areas.length > 0 ? areas[0] : null;
@@ -179,18 +208,17 @@
                     <div class="kpi-sub">En todos los telares procesados</div>
                 </div>
                 <div class="kpi-card danger">
-                    <div class="kpi-title">Telar con Más Defectos</div>
+                    <div class="kpi-title">Telar con Mas Defectos</div>
                     <div class="kpi-value">${peorTelar ? peorTelar.telar : 'N/A'}</div>
                     <div class="kpi-sub">${peorTelar ? peorTelar.puntos_total + ' puntos' : ''}</div>
                 </div>
                 <div class="kpi-card warning">
-                    <div class="kpi-title">Área Más Crítica</div>
+                    <div class="kpi-title">Area Mas Critica</div>
                     <div class="kpi-value">${areaCritica ? areaCritica.area.replace('_', ' ').toUpperCase() : 'N/A'}</div>
-                    <div class="kpi-sub">${areaCritica ? areaCritica.pct_del_total + '% del total de puntos' : ''}</div>
+                    <div class="kpi-sub">${areaCritica ? areaCritica.pct_del_total + '% del total' : ''}</div>
                 </div>
             `;
 
-            // 2. Gráfico Telares (Top 10 peores)
             const top10Telares = telares.slice(0, 10);
             new Chart(document.getElementById('chartTelar'), {
                 type: 'bar',
@@ -207,10 +235,7 @@
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: { enabled: false } // Desactivado para forzar lectura directa
-                    },
+                    plugins: { legend: { display: false } },
                     scales: {
                         y: { beginAtZero: true, grid: { color: '#2d2d44' }, ticks: { color: '#a0a0b0', font: { size: 14 } } },
                         x: { grid: { display: false }, ticks: { color: '#ffffff', font: { size: 12 } } }
@@ -218,7 +243,6 @@
                 }
             });
 
-            // 3. Gráfico Áreas (Doughnut)
             new Chart(document.getElementById('chartArea'), {
                 type: 'doughnut',
                 data: {
@@ -233,23 +257,11 @@
                     responsive: true,
                     maintainAspectRatio: false,
                     plugins: {
-                        legend: { position: 'right', labels: { color: '#ffffff', font: { size: 12 }, padding: 15 } },
-                        tooltip: {
-                            callbacks: {
-                                label: function(context) {
-                                    const label = context.label || '';
-                                    const value = context.parsed || 0;
-                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
-                                    const pct = ((value / total) * 100).toFixed(1);
-                                    return `${label}: ${value} pts (${pct}%)`; // Valor visible en tooltip si se requiere, pero el gráfico muestra proporción clara
-                                }
-                            }
-                        }
+                        legend: { position: 'right', labels: { color: '#ffffff', font: { size: 12 }, padding: 15 } }
                     }
                 }
             });
 
-            // 4. Tabla de Lotes
             const tbody = document.querySelector('#tableLotes tbody');
             tbody.innerHTML = lotes.slice(0, 10).map((r, i) => {
                 const pts = parseFloat(r.puntos_100m2) || 0;
@@ -272,7 +284,6 @@
             }).join('');
         }
 
-        // Iniciar
         loadData();
     </script>
 </body>
