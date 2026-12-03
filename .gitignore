@@ -1,0 +1,24 @@
+# Credenciales y entorno
+.env
+*.env.local
+
+# Archivos temporales de Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Archivos generados por el proceso (NO se suben a GitHub)
+output/
+*.pdf
+*.xlsx
+*.xls
+
+# Carpetas de trabajo temporal
+revisiones_completo_*/
+test_output/
+
+# IDEs
+.vscode/
+.idea/
+.DS_Store
