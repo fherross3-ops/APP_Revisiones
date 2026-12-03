@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-import argparse
-import sys
+import argparse, sys
 from pathlib import Path
-import pandas as pd
-import numpy as np
+import pandas as pd, numpy as np
 
 def _leer_csv(path: Path) -> pd.DataFrame:
-    if not path.exists(): sys.exit(f"Falta {path}. Corre parser_pdf.py primero.")
+    if not path.exists(): sys.exit(f"Falta {path}")
     return pd.read_csv(path, encoding="utf-8-sig", dtype=str)
 
 def _num(s: pd.Series) -> pd.Series:
     return pd.to_numeric(s, errors="coerce").fillna(0)
 
-def cargar(root: Path, desde: str | None, hasta: str | None):
+def cargar(root: Path, desde: str, hasta: str):
     det = _leer_csv(root / "_detalle.csv")
     defs = _leer_csv(root / "_defectos.csv")
     are = _leer_csv(root / "_areas.csv")
@@ -50,14 +48,14 @@ def _top_defecto_por(det: pd.DataFrame, are: pd.DataFrame, grupo: str) -> tuple:
     if are.empty: return pd.Series(dtype=str), pd.Series(dtype=str)
     a = are.merge(det[["id_revision", grupo]], on="id_revision", how="left")
     a["defecto_fmt"] = a["codigo"].fillna("") + " - " + a["defecto"].fillna("")
-    f_freq = (a.groupby([grupo, "defecto_fmt"])["frecuencia"].sum().reset_index().sort_values([grupo, "frecuencia"], ascending=[True, False]).groupby(grupo).first()["defecto_fmt"])
-    f_pts = (a.groupby([grupo, "defecto_fmt"])["pts_por_defecto"].sum().reset_index().sort_values([grupo, "pts_por_defecto"], ascending=[True, False]).groupby(grupo).first()["defecto_fmt"])
+    f_freq = a.groupby([grupo, "defecto_fmt"])["frecuencia"].sum().reset_index().sort_values([grupo, "frecuencia"], ascending=[True, False]).groupby(grupo).first()["defecto_fmt"]
+    f_pts = a.groupby([grupo, "defecto_fmt"])["pts_por_defecto"].sum().reset_index().sort_values([grupo, "pts_por_defecto"], ascending=[True, False]).groupby(grupo).first()["defecto_fmt"]
     return f_freq, f_pts
 
 def _area_top_por(det: pd.DataFrame, are: pd.DataFrame, grupo: str) -> pd.Series:
     if are.empty: return pd.Series(dtype=str)
     a = are.merge(det[["id_revision", grupo]], on="id_revision", how="left")
-    return (a.groupby([grupo, "area"])["pts_por_defecto"].sum().reset_index().sort_values([grupo, "pts_por_defecto"], ascending=[True, False]).groupby(grupo).first()["area"])
+    return a.groupby([grupo, "area"])["pts_por_defecto"].sum().reset_index().sort_values([grupo, "pts_por_defecto"], ascending=[True, False]).groupby(grupo).first()["area"]
 
 def _alerta(n_rev: int, pts_100m2_pond: float) -> str:
     if n_rev < 3: return "POCO_DATO"
@@ -92,7 +90,7 @@ def resumen_area(are: pd.DataFrame) -> pd.DataFrame:
     if are.empty: return pd.DataFrame(columns=["area", "frecuencia", "pts_total", "pts_100m2_prom", "pct_del_total"])
     are = are.copy()
     are["pts_100m2"] = _num(are["pts_100m2"])
-    base = (are.groupby("area").agg(frecuencia=("frecuencia", "sum"), pts_total=("pts_por_defecto", "sum"), pts_100m2_prom=("pts_100m2", "mean"), n_filas=("area", "size")).reset_index())
+    base = are.groupby("area").agg(frecuencia=("frecuencia", "sum"), pts_total=("pts_por_defecto", "sum"), pts_100m2_prom=("pts_100m2", "mean"), n_filas=("area", "size")).reset_index()
     base["pts_100m2_prom"] = base["pts_100m2_prom"].round(4)
     total = base["pts_total"].sum() or 1
     base["pct_del_total"] = (base["pts_total"] / total * 100).round(2)
@@ -101,13 +99,12 @@ def resumen_area(are: pd.DataFrame) -> pd.DataFrame:
 def resumen_top_defectos(are: pd.DataFrame, det: pd.DataFrame, top_n: int = 20) -> pd.DataFrame:
     if are.empty: return pd.DataFrame()
     a = are.merge(det[["id_revision", "telar"]], on="id_revision", how="left")
-    out = (a.groupby(["area", "codigo", "defecto"]).agg(frecuencia_total=("frecuencia", "sum"), pts_total=("pts_por_defecto", "sum"), telares_afectados=("telar", lambda s: s.nunique()), lotes_afectados=("id_revision", "nunique")).reset_index())
+    out = a.groupby(["area", "codigo", "defecto"]).agg(frecuencia_total=("frecuencia", "sum"), pts_total=("pts_por_defecto", "sum"), telares_afectados=("telar", lambda s: s.nunique()), lotes_afectados=("id_revision", "nunique")).reset_index()
     out["defecto_fmt"] = out["codigo"].fillna("") + " - " + out["defecto"].fillna("")
     out = out.sort_values("pts_total", ascending=False).head(top_n)
     out.insert(0, "rank", range(1, len(out) + 1))
     return out[["rank", "area", "codigo", "defecto_fmt", "frecuencia_total", "pts_total", "telares_afectados", "lotes_afectados"]]
 
-# CORRECCIÓN: Se agrega "lote" a las columnas de top lotes
 def resumen_top_lotes(det: pd.DataFrame, n: int = 10) -> pd.DataFrame:
     cols = ["id_revision", "fecha", "telar", "estilo", "referencia", "lote", "burro", "longitud_m", "puntos_header", "puntos_100m", "puntos_100m2", "defectos_total", "ancho_pza", "fecha_inicio"]
     d = det[cols].copy()
@@ -123,7 +120,7 @@ def resumen_diario(det: pd.DataFrame) -> pd.DataFrame:
     return base.reset_index()
 
 def main():
-    ap = argparse.ArgumentParser(description="Resúmenes por telar/estilo/área.")
+    ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="output")
     ap.add_argument("--desde", help="YYYY-MM-DD")
     ap.add_argument("--hasta", help="YYYY-MM-DD")
@@ -136,15 +133,8 @@ def main():
     if det.empty: sys.exit("No hay datos para el rango indicado.")
 
     det = det.merge(tot[["id_revision", "cuadra"]], on="id_revision", how="left")
-
     r_telar, r_estilo, r_area = resumen_telar(det, are), resumen_estilo(det, are), resumen_area(are)
     r_topdef, r_lotes, r_diario = resumen_top_defectos(are, det), resumen_top_lotes(det, n=args.top_lotes), resumen_diario(det)
-
-    if args.min_rev > 1:
-        r_telar = r_telar[r_telar["n_revisiones"] >= args.min_rev].copy()
-        r_telar["rank_peor"] = range(1, len(r_telar) + 1)
-        r_estilo = r_estilo[r_estilo["n_revisiones"] >= args.min_rev].copy()
-        r_estilo["rank_calidad"] = range(1, len(r_estilo) + 1)
 
     salidas = {"resumen_telar.csv": r_telar, "resumen_estilo.csv": r_estilo, "resumen_area.csv": r_area, "resumen_top_defectos.csv": r_topdef, "resumen_top_lotes.csv": r_lotes, "resumen_diario.csv": r_diario}
     
@@ -153,10 +143,8 @@ def main():
         df.to_csv(root / nombre, index=False, encoding="utf-8-sig")
         print(f"  ✓ {nombre:30s}  {len(df)} filas")
 
-    print(f"\n{'=' * 60}")
-    print(f"Top 5 telares por puntos_total (peor → mejor) [min_rev={args.min_rev}]")
-    if not r_telar.empty:
-        print(r_telar.head(5)[["rank_peor", "telar", "n_revisiones", "metros_totales", "puntos_total", "puntos_100m2_pond", "puntos_100m_pond", "alerta"]].to_string(index=False))
+    print(f"\nTop 5 telares por puntos_total:")
+    if not r_telar.empty: print(r_telar.head(5)[["rank_peor", "telar", "n_revisiones", "metros_totales", "puntos_total", "puntos_100m2_pond", "puntos_100m_pond", "alerta"]].to_string(index=False))
 
 if __name__ == "__main__":
     main()
