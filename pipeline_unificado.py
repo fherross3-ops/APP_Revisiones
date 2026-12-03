@@ -3,11 +3,11 @@
 """
 PIPELINE UNIFICADO APP_REVISIONES
 Automatiza: Fechas dinamicas -> Descarga PDFs -> Parseo a CSV -> Resumenes -> Git Push
-Seguridad: NUNCA usa --force, NUNCA borra archivos existentes.
 """
 import os
 import sys
 import subprocess
+import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -56,7 +56,6 @@ def hacer_git_push(mensaje):
         pass
     
     try:
-        # Verificar qué carpetas existen antes de agregarlas
         carpetas_existentes = []
         if Path('output').exists():
             carpetas_existentes.append('output/')
@@ -67,7 +66,6 @@ def hacer_git_push(mensaje):
             print("  ℹ️  No hay carpetas para agregar")
             return
         
-        # Agregar solo las carpetas que existen
         subprocess.run(['git', 'add'] + carpetas_existentes, check=True)
         print(f"  ✅ git add completado ({', '.join(carpetas_existentes)})")
         
@@ -92,7 +90,22 @@ def main():
     ejecutar_script('parser_pdf.py', ['--out', 'output', '--sync-dashboard'])
 
     print("\n📊 PASO 3: Generando resúmenes accionables...")
-    ejecutar_script('resumen.py', ['--out', 'output', '--sync-dashboard'])
+    ejecutar_script('resumen.py', ['--out', 'output'])
+
+    print("\n🔄 PASO 4: Sincronizando resúmenes al dashboard...")
+    dash_data = Path('dashboard/data')
+    dash_data.mkdir(parents=True, exist_ok=True)
+    archivos_resumen = [
+        'resumen_telar.csv', 'resumen_area.csv', 'resumen_top_lotes.csv',
+        'resumen_diario.csv', 'resumen_estilo.csv', 'resumen_top_defectos.csv'
+    ]
+    for archivo in archivos_resumen:
+        src = Path('output') / archivo
+        if src.exists():
+            shutil.copy2(src, dash_data / archivo)
+            print(f"  ✅ Copiado: {archivo}")
+        else:
+            print(f"  ⚠️  No se encontro: {archivo}")
 
     print("\n" + "=" * 70)
     print("✨ PIPELINE COMPLETADO")
@@ -102,7 +115,7 @@ def main():
     hacer_git_push(mensaje_commit)
     
     print("\n" + "=" * 70)
-    print("🎉 ¡TODO LISTO!")
+    print("🎉 ¡TODO LISTO! Netlify se actualizara automaticamente.")
     print("=" * 70)
 
 if __name__ == '__main__':

@@ -8,15 +8,17 @@ __pycache__/
 *$py.class
 *.so
 
-# Archivos generados por el proceso (NO se suben a GitHub)
-output/
-*.pdf
-*.xlsx
-*.xls
+# PDFs descargados (NO se suben a GitHub)
+output/*.pdf
+output/**/*.pdf
 
 # Carpetas de trabajo temporal
+_test/
 revisiones_completo_*/
-test_output/
+
+# Archivos Excel generados
+output/autocoretotal.xlsx
+output/autocoretotal_resumen.xlsx
 
 # IDEs
 .vscode/
