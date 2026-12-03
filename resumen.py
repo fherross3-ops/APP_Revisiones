@@ -2,11 +2,13 @@
 # -*- coding: utf-8 -*-
 """
 Genera resúmenes accionables a partir de los CSV del parser.
+Protección activada: maneja casos donde longitud_m = 0 sin generar NaN o inf.
 """
 import argparse
 import sys
 from pathlib import Path
 import pandas as pd
+import numpy as np
 
 def _leer_csv(path: Path) -> pd.DataFrame:
     if not path.exists():
@@ -14,7 +16,7 @@ def _leer_csv(path: Path) -> pd.DataFrame:
     return pd.read_csv(path, encoding="utf-8-sig", dtype=str)
 
 def _num(s: pd.Series) -> pd.Series:
-    return pd.to_numeric(s, errors="coerce")
+    return pd.to_numeric(s, errors="coerce").fillna(0)
 
 def cargar(root: Path, desde: str | None, hasta: str | None):
     det = _leer_csv(root / "_detalle.csv")
@@ -42,11 +44,15 @@ def _ponderado_100m2(df: pd.DataFrame, group_col: str) -> pd.Series:
     d = df.copy()
     d["_pts_x_m"] = d["puntos_100m2"] * d["longitud_m"]
     g = d.groupby(group_col)
-    return (g["_pts_x_m"].sum() / g["longitud_m"].sum()).round(4)
+    suma_metros = g["longitud_m"].sum()
+    # Si la suma de metros es 0, usamos el promedio simple para evitar NaN
+    return np.where(suma_metros > 0, (g["_pts_x_m"].sum() / suma_metros).round(4), g["puntos_100m2"].mean().round(4))
 
 def _puntos_100m_pond(df: pd.DataFrame, group_col: str) -> pd.Series:
     g = df.groupby(group_col)
-    return (g["puntos_header"].sum() / (g["longitud_m"].sum() / 100)).round(4)
+    suma_metros = g["longitud_m"].sum()
+    # Si la suma de metros es 0, usamos el promedio simple de puntos_100m para evitar inf
+    return np.where(suma_metros > 0, (g["puntos_header"].sum() / (suma_metros / 100)).round(4), g["puntos_100m"].mean().round(4))
 
 def _top_defecto_por(det: pd.DataFrame, are: pd.DataFrame, grupo: str) -> tuple:
     if are.empty: return pd.Series(dtype=str), pd.Series(dtype=str)
@@ -73,8 +79,10 @@ def _alerta(n_rev: int, pts_100m2_pond: float) -> str:
 def resumen_telar(det: pd.DataFrame, are: pd.DataFrame) -> pd.DataFrame:
     g = det.groupby("telar")
     base = pd.DataFrame({
-        "n_revisiones": g.size(), "metros_totales": g["longitud_m"].sum(),
-        "puntos_total": g["puntos_header"].sum(), "defectos_total": g["defectos_total"].sum(),
+        "n_revisiones": g.size(), 
+        "metros_totales": g["longitud_m"].sum(),
+        "puntos_total": g["puntos_header"].sum(), 
+        "defectos_total": g["defectos_total"].sum(),
         "puntos_100m2_mean": g["puntos_100m2"].mean().round(4),
     })
     base["puntos_100m2_pond"] = _ponderado_100m2(det, "telar")
@@ -94,8 +102,10 @@ def resumen_telar(det: pd.DataFrame, are: pd.DataFrame) -> pd.DataFrame:
 def resumen_estilo(det: pd.DataFrame, are: pd.DataFrame) -> pd.DataFrame:
     g = det.groupby("estilo")
     base = pd.DataFrame({
-        "n_revisiones": g.size(), "metros_totales": g["longitud_m"].sum(),
-        "puntos_total": g["puntos_header"].sum(), "puntos_100m2_mean": g["puntos_100m2"].mean().round(4),
+        "n_revisiones": g.size(), 
+        "metros_totales": g["longitud_m"].sum(),
+        "puntos_total": g["puntos_header"].sum(), 
+        "puntos_100m2_mean": g["puntos_100m2"].mean().round(4),
         "telares_distintos": g["telar"].nunique(),
     })
     base["puntos_100m2_pond"] = _ponderado_100m2(det, "estilo")
@@ -147,8 +157,10 @@ def resumen_top_lotes(det: pd.DataFrame, n: int = 10) -> pd.DataFrame:
 def resumen_diario(det: pd.DataFrame) -> pd.DataFrame:
     g = det.groupby("fecha")
     base = pd.DataFrame({
-        "n_revisiones": g.size(), "metros_totales": g["longitud_m"].sum(),
-        "puntos_total": g["puntos_header"].sum(), "puntos_100m2_mean": g["puntos_100m2"].mean().round(4),
+        "n_revisiones": g.size(), 
+        "metros_totales": g["longitud_m"].sum(),
+        "puntos_total": g["puntos_header"].sum(), 
+        "puntos_100m2_mean": g["puntos_100m2"].mean().round(4),
     })
     base["puntos_100m2_pond"] = _ponderado_100m2(det, "fecha")
     base["puntos_100m_pond"] = _puntos_100m_pond(det, "fecha")
