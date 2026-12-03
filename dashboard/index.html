@@ -3,288 +3,55 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard APP Revisiones</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <title>Diagnóstico Dashboard Revisiones</title>
     <style>
-        :root {
-            --bg-primary: #121212;
-            --bg-secondary: #1e1e2f;
-            --bg-card: #2d2d44;
-            --text-primary: #ffffff;
-            --text-secondary: #a0a0b0;
-            --accent: #4caf50;
-            --danger: #f44336;
-            --warning: #ff9800;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body {
-            font-family: 'Segoe UI', system-ui, sans-serif;
-            background-color: var(--bg-primary);
-            color: var(--text-primary);
-            padding: 20px;
-        }
-        header { text-align: center; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 2px solid var(--bg-card); }
-        h1 { font-size: 2rem; margin-bottom: 10px; }
-        .subtitle { color: var(--text-secondary); font-size: 1rem; }
-        
-        .debug-box {
-            background: #000;
-            color: #0f0;
-            padding: 15px;
-            margin: 20px 0;
-            border-radius: 8px;
-            font-family: monospace;
-            font-size: 0.85rem;
-            white-space: pre-wrap;
-            max-height: 300px;
-            overflow-y: auto;
-        }
-        
-        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 30px; }
-        .kpi-card { background: var(--bg-card); padding: 20px; border-radius: 12px; border-left: 5px solid var(--accent); }
-        .kpi-card.danger { border-left-color: var(--danger); }
-        .kpi-card.warning { border-left-color: var(--warning); }
-        .kpi-title { font-size: 0.9rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 1px; }
-        .kpi-value { font-size: 2.5rem; font-weight: bold; margin: 10px 0; }
-        .kpi-sub { font-size: 0.85rem; color: var(--text-secondary); }
-
-        .charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px; margin-bottom: 30px; }
-        .chart-container { background: var(--bg-secondary); padding: 20px; border-radius: 12px; height: 400px; }
-        .chart-title { font-size: 1.2rem; margin-bottom: 15px; text-align: center; }
-
-        .table-container { background: var(--bg-secondary); padding: 20px; border-radius: 12px; overflow-x: auto; }
-        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-        th, td { padding: 12px; text-align: left; border-bottom: 1px solid var(--bg-card); }
-        th { background: var(--bg-card); color: var(--text-secondary); font-weight: 600; }
-        tr:hover { background: rgba(255,255,255,0.05); }
-        .badge { padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: bold; }
-        .badge-ok { background: rgba(76, 175, 80, 0.2); color: #4caf50; }
-        .badge-warn { background: rgba(255, 152, 0, 0.2); color: #ff9800; }
-        .badge-danger { background: rgba(244, 67, 54, 0.2); color: #f44336; }
-
-        .loading { text-align: center; padding: 50px; color: var(--text-secondary); font-size: 1.2rem; }
-        .error { text-align: center; padding: 50px; color: var(--danger); }
+        body { background: #121212; color: #fff; font-family: 'Courier New', monospace; padding: 20px; }
+        h1 { color: #4caf50; }
+        #debug { background: #000; color: #0f0; padding: 15px; border: 1px solid #333; white-space: pre-wrap; border-radius: 8px; }
+        .ok { color: #4caf50; font-weight: bold; }
+        .err { color: #f44336; font-weight: bold; }
     </style>
 </head>
 <body>
-    <header>
-        <h1>Dashboard de Revisiones de Calidad</h1>
-        <p class="subtitle">Analisis de defectos, KPIs por telar y areas de planta</p>
-    </header>
-
-    <div id="debug" class="debug-box">[DIAGNOSTICO] Iniciando...</div>
-    <div id="loading" class="loading">Cargando datos...</div>
-    <div id="error" class="error" style="display: none;"></div>
-
-    <div id="dashboard" style="display: none;">
-        <div class="kpi-grid" id="kpi-grid"></div>
-        <div class="charts-grid">
-            <div class="chart-container">
-                <div class="chart-title">Puntos Totales por Telar (Top 10 peores)</div>
-                <canvas id="chartTelar"></canvas>
-            </div>
-            <div class="chart-container">
-                <div class="chart-title">Distribucion de Puntos por Area</div>
-                <canvas id="chartArea"></canvas>
-            </div>
-        </div>
-        <div class="table-container">
-            <div class="chart-title">Top 10 Lotes con Peor Calidad</div>
-            <table id="tableLotes">
-                <thead>
-                    <tr>
-                        <th>Rank</th>
-                        <th>Fecha</th>
-                        <th>Telar</th>
-                        <th>Estilo</th>
-                        <th>Referencia</th>
-                        <th>Puntos/100m2</th>
-                        <th>Alerta</th>
-                    </tr>
-                </thead>
-                <tbody></tbody>
-            </table>
-        </div>
-    </div>
-
+    <h1>🔍 Diagnóstico de Conexión de Datos</h1>
+    <div id="debug">Iniciando prueba...</div>
     <script>
-        const BASE_PATH = 'data/';
-        const ARCHIVOS = [
-            'resumen_telar.csv',
-            'resumen_area.csv',
-            'resumen_top_lotes.csv'
-        ];
-        
         const debug = document.getElementById('debug');
-        function log(msg) {
-            debug.textContent += '\n' + msg;
-            console.log(msg);
+        function log(msg, type='info') {
+            const color = type === 'err' ? '#f44336' : (type === 'ok' ? '#4caf50' : '#0f0');
+            debug.innerHTML += `<div style="color:${color}">${msg}</div>`;
         }
 
-        async function probarArchivo(ruta) {
-            try {
-                log(`[TEST] Probando: ${ruta}`);
-                const resp = await fetch(ruta);
-                log(`  -> Status: ${resp.status} ${resp.statusText}`);
-                log(`  -> Content-Type: ${resp.headers.get('content-type')}`);
-                if (!resp.ok) {
-                    log(`  -> ERROR: Archivo no encontrado (404)`);
-                    return null;
-                }
-                const texto = await resp.text();
-                log(`  -> Tamano: ${texto.length} bytes`);
-                log(`  -> Primeras 100 chars: ${texto.substring(0, 100).replace(/\n/g, ' | ')}`);
-                return texto;
-            } catch (e) {
-                log(`  -> EXCEPTION: ${e.message}`);
-                return null;
-            }
-        }
-
-        async function loadData() {
-            log(`[INFO] URL actual: ${window.location.href}`);
-            log(`[INFO] BASE_PATH: ${BASE_PATH}`);
-            log(`[INFO] Probando ${ARCHIVOS.length} archivos...\n`);
+        async function test() {
+            log("1. URL actual: " + window.location.href);
+            const files = ['data/resumen_telar.csv', 'data/resumen_area.csv', 'data/resumen_top_lotes.csv'];
             
-            const resultados = {};
-            for (const archivo of ARCHIVOS) {
-                const ruta = BASE_PATH + archivo;
-                const texto = await probarArchivo(ruta);
-                resultados[archivo] = texto;
-            }
-            
-            // Verificar si todos se cargaron
-            const fallidos = Object.entries(resultados).filter(([k, v]) => v === null);
-            if (fallidos.length > 0) {
-                log(`\n[ERROR] ${fallidos.length} archivo(s) no se pudieron cargar:`);
-                fallidos.forEach(([k, v]) => log(`  - ${k}`));
-                document.getElementById('loading').style.display = 'none';
-                document.getElementById('error').style.display = 'block';
-                document.getElementById('error').innerHTML = `
-                    <h2>No se pudieron cargar los datos</h2>
-                    <p>Archivos fallidos: ${fallidos.map(f => f[0]).join(', ')}</p>
-                    <p>Revisa la consola (F12) y el cuadro verde de arriba para ver los detalles.</p>
-                    <p><strong>Posibles causas:</strong></p>
-                    <ul style="text-align: left; display: inline-block;">
-                        <li>Los archivos no existen en Netlify (revisa GitHub)</li>
-                        <li>La ruta BASE_PATH es incorrecta</li>
-                        <li>Netlify no está publicando la carpeta correcta</li>
-                    </ul>
-                `;
-                return;
-            }
-            
-            log(`\n[OK] Todos los archivos cargados correctamente`);
-            
-            // Parsear con PapaParse
-            const telarRes = Papa.parse(resultados['resumen_telar.csv'], { header: true, skipEmptyLines: true });
-            const areaRes = Papa.parse(resultados['resumen_area.csv'], { header: true, skipEmptyLines: true });
-            const lotesRes = Papa.parse(resultados['resumen_top_lotes.csv'], { header: true, skipEmptyLines: true });
-            
-            log(`[OK] Telares: ${telarRes.data.length} filas`);
-            log(`[OK] Areas: ${areaRes.data.length} filas`);
-            log(`[OK] Lotes: ${lotesRes.data.length} filas`);
-            
-            renderDashboard(telarRes.data, areaRes.data, lotesRes.data);
-        }
-
-        function renderDashboard(telares, areas, lotes) {
-            document.getElementById('loading').style.display = 'none';
-            document.getElementById('dashboard').style.display = 'block';
-
-            telares = telares.filter(r => r.telar && r.telar.trim() !== '');
-            areas = areas.filter(r => r.area && r.area.trim() !== '');
-            lotes = lotes.filter(r => r.id_revision && r.id_revision.trim() !== '');
-
-            const totalPuntos = telares.reduce((sum, r) => sum + (parseFloat(r.puntos_total) || 0), 0);
-            const peorTelar = telares.length > 0 ? telares[0] : null;
-            const areaCritica = areas.length > 0 ? areas[0] : null;
-
-            document.getElementById('kpi-grid').innerHTML = `
-                <div class="kpi-card">
-                    <div class="kpi-title">Puntos Totales Acumulados</div>
-                    <div class="kpi-value">${totalPuntos.toLocaleString()}</div>
-                    <div class="kpi-sub">En todos los telares procesados</div>
-                </div>
-                <div class="kpi-card danger">
-                    <div class="kpi-title">Telar con Mas Defectos</div>
-                    <div class="kpi-value">${peorTelar ? peorTelar.telar : 'N/A'}</div>
-                    <div class="kpi-sub">${peorTelar ? peorTelar.puntos_total + ' puntos' : ''}</div>
-                </div>
-                <div class="kpi-card warning">
-                    <div class="kpi-title">Area Mas Critica</div>
-                    <div class="kpi-value">${areaCritica ? areaCritica.area.replace('_', ' ').toUpperCase() : 'N/A'}</div>
-                    <div class="kpi-sub">${areaCritica ? areaCritica.pct_del_total + '% del total' : ''}</div>
-                </div>
-            `;
-
-            const top10Telares = telares.slice(0, 10);
-            new Chart(document.getElementById('chartTelar'), {
-                type: 'bar',
-                data: {
-                    labels: top10Telares.map(r => `Telar ${r.telar}`),
-                    datasets: [{
-                        label: 'Puntos Totales',
-                        data: top10Telares.map(r => parseFloat(r.puntos_total) || 0),
-                        backgroundColor: 'rgba(244, 67, 54, 0.7)',
-                        borderColor: '#f44336',
-                        borderWidth: 1
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
-                    scales: {
-                        y: { beginAtZero: true, grid: { color: '#2d2d44' }, ticks: { color: '#a0a0b0', font: { size: 14 } } },
-                        x: { grid: { display: false }, ticks: { color: '#ffffff', font: { size: 12 } } }
+            for (const file of files) {
+                log(`\n▶ Probando: ${file}`);
+                try {
+                    // Forzamos no usar caché del navegador
+                    const response = await fetch(file, { cache: 'no-cache' });
+                    log(`   Status: ${response.status} ${response.statusText}`, response.ok ? 'ok' : 'err');
+                    log(`   Content-Type: ${response.headers.get('content-type')}`);
+                    
+                    if (response.ok) {
+                        const text = await response.text();
+                        log(`   ✅ Tamaño: ${text.length} bytes`, 'ok');
+                        log(`   📄 Primeras 3 líneas del archivo:\n${text.split('\n').slice(0, 3).join('\n')}`);
+                    } else {
+                        const text = await response.text();
+                        log(`   ❌ Contenido del error: ${text.substring(0, 150)}`, 'err');
                     }
+                } catch (e) {
+                    log(`   ❌ ERROR DE RED: ${e.message}`, 'err');
                 }
-            });
-
-            new Chart(document.getElementById('chartArea'), {
-                type: 'doughnut',
-                data: {
-                    labels: areas.map(r => r.area.replace('_', ' ').toUpperCase()),
-                    datasets: [{
-                        data: areas.map(r => parseFloat(r.pts_total) || 0),
-                        backgroundColor: ['#f44336', '#ff9800', '#ffeb3b', '#4caf50', '#2196f3', '#9c27b0', '#00bcd4'],
-                        borderWidth: 0
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { position: 'right', labels: { color: '#ffffff', font: { size: 12 }, padding: 15 } }
-                    }
-                }
-            });
-
-            const tbody = document.querySelector('#tableLotes tbody');
-            tbody.innerHTML = lotes.slice(0, 10).map((r, i) => {
-                const pts = parseFloat(r.puntos_100m2) || 0;
-                let badgeClass = 'badge-ok';
-                let badgeText = 'OK';
-                if (pts > 30) { badgeClass = 'badge-danger'; badgeText = 'FUERA DE RANGO'; }
-                else if (pts > 15) { badgeClass = 'badge-warn'; badgeText = 'REVISAR'; }
-
-                return `
-                    <tr>
-                        <td><strong>${i + 1}</strong></td>
-                        <td>${r.fecha || '-'}</td>
-                        <td>${r.telar || '-'}</td>
-                        <td>${r.estilo || '-'}</td>
-                        <td>${r.referencia || '-'}</td>
-                        <td style="font-weight: bold; color: ${pts > 15 ? '#f44336' : '#4caf50'}">${pts.toFixed(2)}</td>
-                        <td><span class="badge ${badgeClass}">${badgeText}</span></td>
-                    </tr>
-                `;
-            }).join('');
+            }
+            log("\n========================================");
+            log("Si ves 'Status: 200 OK' y las líneas del CSV, ¡LOS DATOS ESTÁN LLEGANDO PERFECTAMENTE!");
+            log("Si ves 'Status: 404', Netlify no está publicando la carpeta 'data'.");
+            log("========================================");
         }
-
-        loadData();
+        test();
     </script>
 </body>
 </html>
