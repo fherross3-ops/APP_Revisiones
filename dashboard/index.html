@@ -139,11 +139,23 @@
                     throw new Error("Error al leer los archivos CSV. Verifica que el pipeline haya generado los datos.");
                 }
                 renderDashboard(telarRes.data, areaRes.data, lotesRes.data);
-            }).catch(err => {
-                document.getElementById('loading').style.display = 'none';
-                document.getElementById('error').style.display = 'block';
-                document.getElementById('error').innerText = 'Error: ' + err.message + '\n\nAsegúrate de haber ejecutado el pipeline al menos una vez.';
-            });
+              }).catch(err => {
+        console.error("ERROR DETALLADO DEL DASHBOARD:", err);
+        document.getElementById('loading').style.display = 'none';
+        document.getElementById('error').style.display = 'block';
+        
+        let mensaje = 'Error: ' + err.message;
+        if (err.message.includes("Failed to fetch") || err.message.includes("NetworkError")) {
+            mensaje += "\n\n⚠️ POSIBLE CAUSA: Estás abriendo este archivo localmente (doble clic).";
+            mensaje += "\nLos navegadores bloquean la lectura de CSV en modo local (file://).";
+            mensaje += "\n✅ SOLUCIÓN: Abre este dashboard usando la URL de Netlify.";
+        } else if (err.message.includes("está vacío")) {
+            mensaje += "\n\n⚠️ POSIBLE CAUSA: Los archivos CSV no tienen datos.";
+            mensaje += "\n✅ SOLUCIÓN: Ejecuta 'python pipeline_unificado.py' y vuelve a subir los cambios.";
+        }
+        
+        document.getElementById('error').innerText = mensaje + "\n\n(Detalles técnicos en la consola F12)";
+    });
         }
 
         function renderDashboard(telares, areas, lotes) {
