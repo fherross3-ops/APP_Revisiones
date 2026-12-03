@@ -4,14 +4,14 @@ import argparse, sys
 from pathlib import Path
 import pandas as pd, numpy as np
 
-def _leer_csv(path: Path) -> pd.DataFrame:
+def _leer_csv(path):
     if not path.exists(): sys.exit(f"Falta {path}")
     return pd.read_csv(path, encoding="utf-8-sig", dtype=str)
 
-def _num(s: pd.Series) -> pd.Series:
+def _num(s):
     return pd.to_numeric(s, errors="coerce").fillna(0)
 
-def cargar(root: Path, desde: str, hasta: str):
+def cargar(root, desde, hasta):
     det = _leer_csv(root / "_detalle.csv")
     defs = _leer_csv(root / "_defectos.csv")
     are = _leer_csv(root / "_areas.csv")
@@ -32,19 +32,19 @@ def cargar(root: Path, desde: str, hasta: str):
     are["frecuencia"] = _num(are["frecuencia"]).fillna(0).astype(int)
     return det, defs, are, tot
 
-def _ponderado_100m2(df: pd.DataFrame, group_col: str) -> pd.Series:
+def _ponderado_100m2(df, group_col):
     d = df.copy()
     d["_pts_x_m"] = d["puntos_100m2"] * d["longitud_m"]
     g = d.groupby(group_col)
     suma_metros = g["longitud_m"].sum()
     return np.where(suma_metros > 0, (g["_pts_x_m"].sum() / suma_metros).round(4), g["puntos_100m2"].mean().round(4))
 
-def _puntos_100m_pond(df: pd.DataFrame, group_col: str) -> pd.Series:
+def _puntos_100m_pond(df, group_col):
     g = df.groupby(group_col)
     suma_metros = g["longitud_m"].sum()
     return np.where(suma_metros > 0, (g["puntos_header"].sum() / (suma_metros / 100)).round(4), g["puntos_100m"].mean().round(4))
 
-def _top_defecto_por(det: pd.DataFrame, are: pd.DataFrame, grupo: str) -> tuple:
+def _top_defecto_por(det, are, grupo):
     if are.empty: return pd.Series(dtype=str), pd.Series(dtype=str)
     a = are.merge(det[["id_revision", grupo]], on="id_revision", how="left")
     a["defecto_fmt"] = a["codigo"].fillna("") + " - " + a["defecto"].fillna("")
@@ -52,17 +52,17 @@ def _top_defecto_por(det: pd.DataFrame, are: pd.DataFrame, grupo: str) -> tuple:
     f_pts = a.groupby([grupo, "defecto_fmt"])["pts_por_defecto"].sum().reset_index().sort_values([grupo, "pts_por_defecto"], ascending=[True, False]).groupby(grupo).first()["defecto_fmt"]
     return f_freq, f_pts
 
-def _area_top_por(det: pd.DataFrame, are: pd.DataFrame, grupo: str) -> pd.Series:
+def _area_top_por(det, are, grupo):
     if are.empty: return pd.Series(dtype=str)
     a = are.merge(det[["id_revision", grupo]], on="id_revision", how="left")
     return a.groupby([grupo, "area"])["pts_por_defecto"].sum().reset_index().sort_values([grupo, "pts_por_defecto"], ascending=[True, False]).groupby(grupo).first()["area"]
 
-def _alerta(n_rev: int, pts_100m2_pond: float) -> str:
+def _alerta(n_rev, pts_100m2_pond):
     if n_rev < 3: return "POCO_DATO"
     if pts_100m2_pond is not None and pts_100m2_pond > 30: return "FUERA_DE_RANGO"
     return "OK"
 
-def resumen_telar(det: pd.DataFrame, are: pd.DataFrame) -> pd.DataFrame:
+def resumen_telar(det, are):
     g = det.groupby("telar")
     base = pd.DataFrame({"n_revisiones": g.size(), "metros_totales": g["longitud_m"].sum(), "puntos_total": g["puntos_header"].sum(), "defectos_total": g["defectos_total"].sum(), "puntos_100m2_mean": g["puntos_100m2"].mean().round(4)})
     base["puntos_100m2_pond"] = _ponderado_100m2(det, "telar")
@@ -75,7 +75,7 @@ def resumen_telar(det: pd.DataFrame, are: pd.DataFrame) -> pd.DataFrame:
     base["alerta"] = [_alerta(int(n), float(p) if pd.notna(p) else None) for n, p in zip(base["n_revisiones"], base["puntos_100m2_pond"])]
     return base.reset_index()
 
-def resumen_estilo(det: pd.DataFrame, are: pd.DataFrame) -> pd.DataFrame:
+def resumen_estilo(det, are):
     g = det.groupby("estilo")
     base = pd.DataFrame({"n_revisiones": g.size(), "metros_totales": g["longitud_m"].sum(), "puntos_total": g["puntos_header"].sum(), "puntos_100m2_mean": g["puntos_100m2"].mean().round(4), "telares_distintos": g["telar"].nunique()})
     base["puntos_100m2_pond"], base["puntos_100m_pond"] = _ponderado_100m2(det, "estilo"), _puntos_100m_pond(det, "estilo")
@@ -86,7 +86,7 @@ def resumen_estilo(det: pd.DataFrame, are: pd.DataFrame) -> pd.DataFrame:
     base["alerta"] = [_alerta(int(n), float(p) if pd.notna(p) else None) for n, p in zip(base["n_revisiones"], base["puntos_100m2_pond"])]
     return base.reset_index()
 
-def resumen_area(are: pd.DataFrame) -> pd.DataFrame:
+def resumen_area(are):
     if are.empty: return pd.DataFrame(columns=["area", "frecuencia", "pts_total", "pts_100m2_prom", "pct_del_total"])
     are = are.copy()
     are["pts_100m2"] = _num(are["pts_100m2"])
@@ -96,7 +96,7 @@ def resumen_area(are: pd.DataFrame) -> pd.DataFrame:
     base["pct_del_total"] = (base["pts_total"] / total * 100).round(2)
     return base.sort_values("pts_total", ascending=False)
 
-def resumen_top_defectos(are: pd.DataFrame, det: pd.DataFrame, top_n: int = 20) -> pd.DataFrame:
+def resumen_top_defectos(are, det, top_n=20):
     if are.empty: return pd.DataFrame()
     a = are.merge(det[["id_revision", "telar"]], on="id_revision", how="left")
     out = a.groupby(["area", "codigo", "defecto"]).agg(frecuencia_total=("frecuencia", "sum"), pts_total=("pts_por_defecto", "sum"), telares_afectados=("telar", lambda s: s.nunique()), lotes_afectados=("id_revision", "nunique")).reset_index()
@@ -105,7 +105,7 @@ def resumen_top_defectos(are: pd.DataFrame, det: pd.DataFrame, top_n: int = 20) 
     out.insert(0, "rank", range(1, len(out) + 1))
     return out[["rank", "area", "codigo", "defecto_fmt", "frecuencia_total", "pts_total", "telares_afectados", "lotes_afectados"]]
 
-def resumen_top_lotes(det: pd.DataFrame, n: int = 10) -> pd.DataFrame:
+def resumen_top_lotes(det, n=10):
     cols = ["id_revision", "fecha", "telar", "estilo", "referencia", "lote", "burro", "longitud_m", "puntos_header", "puntos_100m", "puntos_100m2", "defectos_total", "ancho_pza", "fecha_inicio"]
     d = det[cols].copy()
     d["puntos_100m2"] = _num(d["puntos_100m2"])
@@ -113,7 +113,7 @@ def resumen_top_lotes(det: pd.DataFrame, n: int = 10) -> pd.DataFrame:
     d.insert(0, "rank", range(1, len(d) + 1))
     return d
 
-def resumen_diario(det: pd.DataFrame) -> pd.DataFrame:
+def resumen_diario(det):
     g = det.groupby("fecha")
     base = pd.DataFrame({"n_revisiones": g.size(), "metros_totales": g["longitud_m"].sum(), "puntos_total": g["puntos_header"].sum(), "puntos_100m2_mean": g["puntos_100m2"].mean().round(4)})
     base["puntos_100m2_pond"], base["puntos_100m_pond"] = _ponderado_100m2(det, "fecha"), _puntos_100m_pond(det, "fecha")
@@ -141,7 +141,7 @@ def main():
     print("\nArchivos generados:")
     for nombre, df in salidas.items():
         df.to_csv(root / nombre, index=False, encoding="utf-8-sig")
-        print(f"  ✓ {nombre:30s}  {len(df)} filas")
+        print(f"  OK {nombre:30s}  {len(df)} filas")
 
     print(f"\nTop 5 telares por puntos_total:")
     if not r_telar.empty: print(r_telar.head(5)[["rank_peor", "telar", "n_revisiones", "metros_totales", "puntos_total", "puntos_100m2_pond", "puntos_100m_pond", "alerta"]].to_string(index=False))

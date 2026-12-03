@@ -9,7 +9,7 @@ log = logging.getLogger("parser")
 FIELD_PATTERNS = {
     "burro": r"Burro\s*#\s*:\s*(\d+)",
     "defectos_total": r"#Defectos\s*:\s*(\d+)",
-    "longitud_m": r"Long\s*\(?m\)?\s*:\s*([\d.]+)",
+    "longitud_m": r"Long\s*\(m\)\s*:\s*([\d.]+)",
     "referencia": r"Referencia\s*:\s*([\w-]+)",
     "puntos_header": r"#Puntos\s*:\s*(\d+)",
     "puntos_100m": r"#Puntos/100m\s*:\s*([\d.]+)",
@@ -28,7 +28,7 @@ FIELD_PATTERNS = {
     "total_puntos_tabla": r"Total\s+Puntos\s*:\s*(\d+)",
 }
 
-def parse_header(text: str) -> dict:
+def parse_header(text):
     text_norm = re.sub(r"\s+", " ", text)
     row = {}
     for k, pat in FIELD_PATTERNS.items():
@@ -43,20 +43,20 @@ DEFECT_SETTINGS = [
     {"vertical_strategy": "lines", "horizontal_strategy": "lines"}, None
 ]
 
-def _looks_like_defect_table(table) -> bool:
+def _looks_like_defect_table(table):
     if not table or not table[0]: return False
     header = " ".join(str(c) for c in table[0] if c).lower()
     return ("posicion" in header or "descripcion" in header) and "codigo" in header
 
-def _looks_like_defect_row(r) -> bool:
+def _looks_like_defect_row(r):
     if not r or len(r) < 4: return False
     return str(r[0] or "").strip().isdigit() and (str(r[2] or "").strip().isdigit() if len(r) > 2 else False)
 
-def _looks_like_defect_table_continued(t) -> bool:
+def _looks_like_defect_table_continued(t):
     if not t or len(t) < 3: return False
     return sum(1 for r in t[:6] if _looks_like_defect_row(r)) >= 3
 
-def _extract_defectos_from_tables(pdf) -> list:
+def _extract_defectos_from_tables(pdf):
     best = []
     for settings in DEFECT_SETTINGS:
         try:
@@ -76,25 +76,25 @@ def _extract_defectos_from_tables(pdf) -> list:
         except Exception: pass
     return best
 
-def parse_defectos(pdf, text: str) -> tuple:
+def parse_defectos(pdf, text):
     rows = _extract_defectos_from_tables(pdf)
     return (rows, "tablas") if rows else ([], "fallo")
 
 AREAS_NAME_RE = re.compile(r"\b(Costuras|EMPORIO|Hiland[eé]r[ií]a|MATERIA\s+PRIMA|Planta\s+Acabado|Procesos\s+H[uú]medos|Tejedur[ií]a)\b", re.IGNORECASE)
 AREA_KEYS = ("costuras", "emporio", "hilanderia", "materia_prima", "planta_acabado", "procesos_humedos", "tejeduria")
 
-def norm_area(s: str) -> str:
+def norm_area(s):
     s = s.lower().replace("á","a").replace("é","e").replace("í","i").replace("ó","o").replace("ú","u")
     s = " ".join(s.split())
     return {"costuras":"costuras","emporio":"emporio","hilanderia":"hilanderia","materia prima":"materia_prima","planta acabado":"planta_acabado","procesos humedos":"procesos_humedos","tejeduria":"tejeduria"}.get(s, s.replace(" ", "_"))
 
-def _bloques_por_area(text: str):
+def _bloques_por_area(text):
     text = text.replace("\t", " ").replace("\xa0", " ")
     hits = [(m.group(1), m.start(), m.end()) for m in AREAS_NAME_RE.finditer(text)]
     for i, (area, _start, end) in enumerate(hits):
         yield area, text[end:hits[i+1][1] if i+1 < len(hits) else len(text)]
 
-def parse_areas(text: str) -> list:
+def parse_areas(text):
     rows = []
     for area, block in _bloques_por_area(text):
         for raw in block.split("\n"):
@@ -105,7 +105,7 @@ def parse_areas(text: str) -> list:
                 rows.append({"area": area, "codigo": m.group(1) or "", "defecto": m.group(2).strip(), "frecuencia": m.group(3), "pts_100m2": m.group(4), "metros_defectos": m.group(5) or "0", "pts_por_defecto": m.group(6)})
     return rows
 
-def parse_area_totals(text: str) -> dict:
+def parse_area_totals(text):
     out = {k: 0 for k in AREA_KEYS}
     for area, block in _bloques_por_area(text):
         key = norm_area(area)
@@ -117,7 +117,7 @@ def parse_area_totals(text: str) -> dict:
                 break
     return out
 
-def build_totales(detalle: dict, areas: list, pdf_totales: dict, n_defectos_capturados: int = 0) -> dict:
+def build_totales(detalle, areas, pdf_totales, n_defectos_capturados=0):
     calc = {k: 0 for k in AREA_KEYS}
     for a in areas:
         try: v = int(a["pts_por_defecto"])
@@ -141,18 +141,18 @@ def build_totales(detalle: dict, areas: list, pdf_totales: dict, n_defectos_capt
             "descuadre_pts": total_pdf - sum(calc.values()), "ancho_pza": detalle.get("ancho_pza", ""),
             "ancho_min": detalle.get("ancho_min", ""), "ancho_max": detalle.get("ancho_max", "")}
 
-def id_from_filename(path: Path) -> str:
-    m = re.search(r"id(\d+)\.pdf$", path.name) # ← CORREGIDO: Sin etiquetas HTML
+def id_from_filename(path):
+    m = re.search(r"id(\d+)\.pdf$", path.name)
     return m.group(1) if m else ""
 
-def parse_one(path: Path):
+def parse_one(path):
     try:
         with pdfplumber.open(path) as pdf:
             text = "\n".join((p.extract_text() or "") for p in pdf.pages)
             detalle = parse_header(text)
             defectos, metodo_def = parse_defectos(pdf, text)
     except Exception as e:
-        log.error("  ✗ %s → %s", path.name, e)
+        log.error("  X %s -> %s", path.name, e)
         return None
 
     areas = parse_areas(text)
@@ -205,22 +205,13 @@ def main():
     escribir_csv("_areas.csv", AREAS_COLS, are_rows)
     escribir_csv("_totales.csv", TOTALES_COLS, tot_rows)
 
-    if not args.file:
-        try:
-            with pd.ExcelWriter(root / "autocoretotal.xlsx", engine="openpyxl") as w:
-                pd.DataFrame(det_rows).to_excel(w, sheet_name="detalle", index=False)
-                pd.DataFrame(def_rows).to_excel(w, sheet_name="defectos", index=False)
-                pd.DataFrame(are_rows).to_excel(w, sheet_name="areas", index=False)
-                pd.DataFrame(tot_rows).to_excel(w, sheet_name="totales", index=False)
-        except Exception as e: log.warning("No se pudo escribir XLSX: %s", e)
-
     if args.sync_dashboard and not args.file:
         dash = Path("dashboard/data")
         dash.mkdir(exist_ok=True)
         for nombre in ("_detalle.csv", "_defectos.csv", "_areas.csv", "_totales.csv"):
             src = root / nombre
             if src.exists(): shutil.copy2(src, dash / nombre)
-        log.info("Sync → %s", dash.resolve())
+        log.info("Sync -> %s", dash.resolve())
 
     print(f"\nProcesados: {len(det_rows)} PDFs | Cuadran: {sum(1 for t in tot_rows if t['cuadra']=='OK')} / {len(tot_rows)}")
 
