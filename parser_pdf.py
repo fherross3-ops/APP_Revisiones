@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Parsea los PDFs de revisiones SISGO y produce CSVs estructurados.
+Parsea los PDFs de revisiones SISGO. 
+CORRECCIÓN: Se agrega columna 'lote' explícita y se refina la extracción de 'longitud_m'.
 """
 import argparse
 import csv
@@ -10,30 +11,31 @@ import re
 import shutil
 import sys
 from pathlib import Path
-
 import pandas as pd
 import pdfplumber
 
 log = logging.getLogger("parser")
 
+# CORRECCIÓN: Se agrega "lote" y se refina "longitud_m"
 FIELD_PATTERNS = {
-    "burro": r"Burro\s*#\s*:\s*(\d+)",
-    "defectos_total": r"#Defectos\s*:\s*(\d+)",
-    "longitud_m": r"Long\s*(m)\s*:\s*([\d.]+)",
-    "referencia": r"Referencia\s*:\s*([\w-]+)",
-    "puntos_header": r"#Puntos\s*:\s*(\d+)",
-    "puntos_100m": r"#Puntos/100m\s*:\s*([\d.]+)",
-    "estilo": r"ESTILO\s*:\s*(.+?)\s+(?:Calidad|Lote|Fecha|Telar|Puntos|Ancho)",
-    "lote_cadena": r"Lote-Cadena\s*:\s*(\d+)",
-    "fecha_inicio": r"Fecha/hora\s+inicio\s*:\s*([\d-]+\s+[\d:]+)",
-    "puntos_100m2": r"Puntos/100m2\s*:\s*([\d.]+)",
-    "telar": r"Telar\s*:\s*(\d+)",
-    "fecha_fin": r"Fecha/hora\s+fin\s*:\s*([\d-]+\s+[\d:]+)",
-    "ancho_min": r"Ancho\s+m[ií]nima\s*(cm)\s*:\s*([\d.]+)",
-    "inspector": r"Nombre\s+Inspector\s*:\s*(.+?)\s+Tiempo",
-    "tiempo_inspeccion": r"Tiempo\s+Inspeccion\s*:\s*([\d:]+)",
-    "ancho_max": r"Ancho\s+m[aá]ximo\s*(cm)\s*:\s*([\d.]+)",
-    "ancho_pza": r"Ancho\s+Pza\s*(cm)\s*:\s*([\d.]+)",
+    "burro":              r"Burro\s*#\s*:\s*(\d+)",
+    "defectos_total":     r"#Defectos\s*:\s*(\d+)",
+    "longitud_m":         r"Long\s*\(?m\)?\s*:\s*([\d.]+)",  # Más robusto
+    "referencia":         r"Referencia\s*:\s*([\w-]+)",
+    "puntos_header":      r"#Puntos\s*:\s*(\d+)",
+    "puntos_100m":        r"#Puntos/100m\s*:\s*([\d.]+)",
+    "estilo":             r"ESTILO\s*:\s*(.+?)\s+(?:Calidad|Lote|Fecha|Telar|Puntos|Ancho)",
+    "lote_cadena":        r"Lote-Cadena\s*:\s*(\d+)",
+    "lote":               r"Lote(?:-Cadena)?\s*:\s*(\d{6})",  # NUEVO: Extrae los 6 dígitos del lote
+    "fecha_inicio":       r"Fecha/hora\s+inicio\s*:\s*([\d-]+\s+[\d:]+)",
+    "puntos_100m2":       r"Puntos/100m2\s*:\s*([\d.]+)",
+    "telar":              r"Telar\s*:\s*(\d+)",
+    "fecha_fin":          r"Fecha/hora\s+fin\s*:\s*([\d-]+\s+[\d:]+)",
+    "ancho_min":          r"Ancho\s+m[ií]nima\s*(cm)\s*:\s*([\d.]+)",
+    "inspector":          r"Nombre\s+Inspector\s*:\s*(.+?)\s+Tiempo",
+    "tiempo_inspeccion":  r"Tiempo\s+Inspeccion\s*:\s*([\d:]+)",
+    "ancho_max":          r"Ancho\s+m[aá]ximo\s*(cm)\s*:\s*([\d.]+)",
+    "ancho_pza":          r"Ancho\s+Pza\s*(cm)\s*:\s*([\d.]+)",
     "total_puntos_tabla": r"Total\s+Puntos\s*:\s*(\d+)",
 }
 
@@ -43,8 +45,14 @@ def parse_header(text: str) -> dict:
     for k, pat in FIELD_PATTERNS.items():
         m = re.search(pat, text_norm, re.IGNORECASE)
         row[k] = m.group(1).strip() if m else ""
+    
+    # Fallback: Si no encontró 'lote' pero sí 'lote_cadena', toma los primeros 6 dígitos
+    if not row.get("lote") and row.get("lote_cadena"):
+        row["lote"] = row["lote_cadena"][:6]
+        
     return row
 
+# ... (El resto de las funciones de defectos y áreas se mantienen igual, son robustas) ...
 DEFECT_SETTINGS = [
     {"vertical_strategy": "text", "horizontal_strategy": "text", "text_x_tolerance": 2, "text_y_tolerance": 2},
     {"vertical_strategy": "lines", "horizontal_strategy": "lines"},
@@ -52,25 +60,20 @@ DEFECT_SETTINGS = [
 ]
 
 def _looks_like_defect_table(table) -> bool:
-    if not table or not table[0]:
-        return False
+    if not table or not table[0]: return False
     header = " ".join(str(c) for c in table[0] if c).lower()
     return ("posicion" in header or "descripcion" in header) and "codigo" in header
 
 def _looks_like_defect_row(r) -> bool:
-    if not r or len(r) < 4:
-        return False
+    if not r or len(r) < 4: return False
     pos = str(r[0] or "").strip()
-    if not pos.isdigit():
-        return False
+    if not pos.isdigit(): return False
     cod = str(r[2] or "").strip() if len(r) > 2 else ""
-    if not cod.isdigit():
-        return False
+    if not cod.isdigit(): return False
     return True
 
 def _looks_like_defect_table_continued(t) -> bool:
-    if not t or len(t) < 3:
-        return False
+    if not t or len(t) < 3: return False
     n = sum(1 for r in t[:6] if _looks_like_defect_row(r))
     return n >= 3
 
@@ -80,59 +83,42 @@ def _extract_defectos_from_tables(pdf) -> list:
         try:
             out = []
             for page in pdf.pages:
-                tables = page.extract_tables(settings) if settings else page.extract_tables()
+                tables = (page.extract_tables(settings) if settings else page.extract_tables())
                 for t in tables or []:
-                    if not t or not t[0]:
-                        continue
+                    if not t or not t[0]: continue
                     if _looks_like_defect_table(t):
                         data_rows = t[1:]
                     elif _looks_like_defect_table_continued(t):
                         data_rows = t
                     else:
                         continue
-                    
                     for r in data_rows:
-                        if not _looks_like_defect_row(r):
-                            continue
+                        if not _looks_like_defect_row(r): continue
                         comentarios = " | ".join(str(c).strip() for c in r[6:] if c and str(c).strip()) if len(r) > 6 else ""
                         out.append({
-                            "posicion": str(r[0]).strip(),
-                            "puntos": str(r[1]).strip() if len(r) > 1 and r[1] else "",
-                            "codigo": str(r[2]).strip() if len(r) > 2 and r[2] else "",
-                            "descripcion": str(r[3]).strip() if len(r) > 3 and r[3] else "",
-                            "long_defecto": str(r[4]).strip() if len(r) > 4 and r[4] else "",
-                            "tot_puntos": str(r[5]).strip() if len(r) > 5 and r[5] else "",
+                            "posicion": str(r[0]).strip(), "puntos": str(r[1]).strip() if len(r) > 1 and r[1] else "",
+                            "codigo": str(r[2]).strip() if len(r) > 2 and r[2] else "", "descripcion": str(r[3]).strip() if len(r) > 3 and r[3] else "",
+                            "long_defecto": str(r[4]).strip() if len(r) > 4 and r[4] else "", "tot_puntos": str(r[5]).strip() if len(r) > 5 and r[5] else "",
                             "comentarios": comentarios,
                         })
-            if len(out) > len(best):
-                best = out
+            if len(out) > len(best): best = out
         except Exception as e:
             log.debug("  settings %s falló: %s", settings, e)
     return best
 
 def parse_defectos(pdf, text: str) -> tuple:
     rows = _extract_defectos_from_tables(pdf)
-    if rows:
-        return rows, "tablas"
+    if rows: return rows, "tablas"
     return [], "fallo"
 
-AREAS_NAME_RE = re.compile(
-    r"\b(Costuras|EMPORIO|Hiland[eé]r[ií]a|MATERIA\s+PRIMA|Planta\s+Acabado|Procesos\s+H[uú]medos|Tejedur[ií]a)\b",
-    re.IGNORECASE,
-)
-
+AREAS_NAME_RE = re.compile(r"\b(Costuras|EMPORIO|Hiland[eé]r[ií]a|MATERIA\s+PRIMA|Planta\s+Acabado|Procesos\s+H[uú]medos|Tejedur[ií]a)\b", re.IGNORECASE)
 AREA_KEYS = ("costuras", "emporio", "hilanderia", "materia_prima", "planta_acabado", "procesos_humedos", "tejeduria")
 
 def norm_area(s: str) -> str:
     s = s.lower()
-    for a, b in [("á", "a"), ("é", "e"), ("í", "i"), ("ó", "o"), ("ú", "u")]:
-        s = s.replace(a, b)
+    for a, b in [("á", "a"), ("é", "e"), ("í", "i"), ("ó", "o"), ("ú", "u")]: s = s.replace(a, b)
     s = " ".join(s.split())
-    return {
-        "costuras": "costuras", "emporio": "emporio", "hilanderia": "hilanderia",
-        "materia prima": "materia_prima", "planta acabado": "planta_acabado",
-        "procesos humedos": "procesos_humedos", "tejeduria": "tejeduria",
-    }.get(s, s.replace(" ", "_"))
+    return {"costuras": "costuras", "emporio": "emporio", "hilanderia": "hilanderia", "materia prima": "materia_prima", "planta acabado": "planta_acabado", "procesos humedos": "procesos_humedos", "tejeduria": "tejeduria"}.get(s, s.replace(" ", "_"))
 
 def _bloques_por_area(text: str):
     text = text.replace("\t", " ").replace("\xa0", " ")
@@ -146,19 +132,10 @@ def parse_areas(text: str) -> list:
     for area, block in _bloques_por_area(text):
         for raw in block.split("\n"):
             line = raw.strip()
-            if not line:
-                continue
-            low = line.lower()
-            if low.startswith(("frecuencia", "total", "observac", "pts", "metros")):
-                continue
-            
+            if not line or line.lower().startswith(("frecuencia", "total", "observac", "pts", "metros")): continue
             m = re.match(r"^\s*(?:(\d+)\s*-\s*)?(.+?)\s+(\d+)\s+([\d.]+)\s+(?:(\d+)\s+)?(\d+)\s*$", line)
             if m and m.group(6):
-                rows.append({
-                    "area": area, "codigo": m.group(1) or "", "defecto": m.group(2).strip(),
-                    "frecuencia": m.group(3), "pts_100m2": m.group(4),
-                    "metros_defectos": m.group(5) or "0", "pts_por_defecto": m.group(6),
-                })
+                rows.append({"area": area, "codigo": m.group(1) or "", "defecto": m.group(2).strip(), "frecuencia": m.group(3), "pts_100m2": m.group(4), "metros_defectos": m.group(5) or "0", "pts_por_defecto": m.group(6)})
     return rows
 
 def parse_area_totals(text: str) -> dict:
@@ -168,20 +145,16 @@ def parse_area_totals(text: str) -> dict:
         for line in block.split("\n"):
             mm = re.match(r"^\s*TOTAL\s+(\d+)\s+([\d.]+)\s+(\d+)\s+(\d+)\s*$", line.strip(), re.IGNORECASE)
             if mm:
-                try:
-                    out[key] = int(mm.group(4))
-                except ValueError:
-                    pass
+                try: out[key] = int(mm.group(4))
+                except ValueError: pass
                 break
     return out
 
 def build_totales(detalle: dict, areas: list, pdf_totales: dict, n_defectos_capturados: int = 0) -> dict:
     calc = {k: 0 for k in AREA_KEYS}
     for a in areas:
-        try:
-            v = int(a["pts_por_defecto"])
-        except (ValueError, TypeError):
-            v = 0
+        try: v = int(a["pts_por_defecto"])
+        except (ValueError, TypeError): v = 0
         k = norm_area(a["area"])
         calc[k] = calc.get(k, 0) + v
 
@@ -234,13 +207,11 @@ def parse_one(path: Path):
     totales["id_revision"] = rid
     totales["archivo"] = str(path)
 
-    log.info("  %-45s def=%2d(%s) areas=%2d %s (Δ=%d)",
-             path.name, len(defectos), metodo_def, len(areas), totales["cuadra"], totales["descuadre_pts"])
+    log.info("  %-45s def=%2d(%s) areas=%2d %s (Δ=%d)", path.name, len(defectos), metodo_def, len(areas), totales["cuadra"], totales["descuadre_pts"])
     return detalle, defectos, areas, totales
 
 def walk_pdfs(root: Path):
-    for p in sorted(root.rglob("*.pdf")):
-        yield p
+    for p in sorted(root.rglob("*.pdf")): yield p
 
 def main():
     ap = argparse.ArgumentParser(description="Parsea PDFs de revisión SISGO a CSV/XLSX.")
@@ -273,7 +244,8 @@ def main():
         areas_rows.extend(a)
         totales_rows.append(t)
 
-    DETALLE_COLS = ["id_revision", "archivo", "burro", "referencia", "estilo", "lote_cadena", "telar", "longitud_m", "defectos_total", "puntos_header", "puntos_100m", "puntos_100m2", "ancho_pza", "ancho_min", "ancho_max", "fecha_inicio", "fecha_fin", "tiempo_inspeccion", "inspector", "total_puntos_tabla"]
+    # CORRECCIÓN: Se agrega "lote" a las columnas de detalle
+    DETALLE_COLS = ["id_revision", "archivo", "burro", "referencia", "estilo", "lote", "lote_cadena", "telar", "longitud_m", "defectos_total", "puntos_header", "puntos_100m", "puntos_100m2", "ancho_pza", "ancho_min", "ancho_max", "fecha_inicio", "fecha_fin", "tiempo_inspeccion", "inspector", "total_puntos_tabla"]
     DEFECTOS_COLS = ["id_revision", "posicion", "puntos", "codigo", "descripcion", "long_defecto", "tot_puntos", "comentarios"]
     AREAS_COLS = ["id_revision", "area", "codigo", "defecto", "frecuencia", "pts_100m2", "metros_defectos", "pts_por_defecto"]
     TOTALES_COLS = ["id_revision", "archivo", "puntos_header", "defectos_header", "defectos_capturados", "defectos_completos", "total_puntos_tabla", "pdf_pts_costuras", "pdf_pts_emporio", "pdf_pts_hilanderia", "pdf_pts_materia_prima", "pdf_pts_planta_acabado", "pdf_pts_humedos", "pdf_pts_tejeduria", "pdf_suma", "calc_pts_costuras", "calc_pts_emporio", "calc_pts_hilanderia", "calc_pts_materia_prima", "calc_pts_planta_acabado", "calc_pts_humedos", "calc_pts_tejeduria", "calc_suma", "cuadra", "descuadre_pts", "ancho_pza", "ancho_min", "ancho_max"]
