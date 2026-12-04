@@ -9,7 +9,7 @@ log = logging.getLogger("parser")
 FIELD_PATTERNS = {
     "burro": r"Burro\s*#\s*:\s*(\d+)",
     "defectos_total": r"#Defectos\s*:\s*(\d+)",
-    "longitud_m": r"Long\s*\(m\)\s*:\s*([\d.]+)",
+    "longitud_m": r"Long\s*\(?m\)?\s*:\s*([\d.]+)",
     "referencia": r"Referencia\s*:\s*([\w-]+)",
     "puntos_header": r"#Puntos\s*:\s*(\d+)",
     "puntos_100m": r"#Puntos/100m\s*:\s*([\d.]+)",
@@ -123,12 +123,10 @@ def build_totales(detalle, areas, pdf_totales, n_defectos_capturados=0):
         try: v = int(a["pts_por_defecto"])
         except (ValueError, TypeError): v = 0
         calc[norm_area(a["area"])] = calc.get(norm_area(a["area"]), 0) + v
-
     total_pdf = int(detalle.get("total_puntos_tabla") or 0)
     defectos_header = int(detalle.get("defectos_total") or 0)
     cuadra = "OK" if total_pdf == 0 and sum(calc.values()) == 0 else ("OK" if total_pdf == sum(calc.values()) else "NO")
     completos = "OK" if defectos_header == 0 or defectos_header == n_defectos_capturados else "NO"
-
     return {"puntos_header": detalle.get("puntos_header", ""), "defectos_header": defectos_header, "defectos_capturados": n_defectos_capturados,
             "defectos_completos": completos, "total_puntos_tabla": total_pdf, "pdf_pts_costuras": pdf_totales.get("costuras", 0),
             "pdf_pts_emporio": pdf_totales.get("emporio", 0), "pdf_pts_hilanderia": pdf_totales.get("hilanderia", 0),
@@ -154,12 +152,10 @@ def parse_one(path):
     except Exception as e:
         log.error("  X %s -> %s", path.name, e)
         return None
-
     areas = parse_areas(text)
     pdf_totales = parse_area_totals(text)
     totales = build_totales(detalle, areas, pdf_totales, len(defectos))
     rid = id_from_filename(path)
-    
     for r in defectos: r["id_revision"] = rid
     for r in areas: r["id_revision"] = rid
     detalle["id_revision"] = rid
@@ -168,6 +164,9 @@ def parse_one(path):
     totales["archivo"] = str(path)
     return detalle, defectos, areas, totales
 
+def walk_pdfs(root):
+    for p in sorted(root.rglob("*.pdf")): yield p
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="output")
@@ -175,36 +174,38 @@ def main():
     ap.add_argument("--test-out", default="_test")
     ap.add_argument("--sync-dashboard", action="store_true")
     args = ap.parse_args()
-
     logging.basicConfig(level=logging.INFO, format="%(levelname)-7s %(message)s")
     root = Path(args.test_out if args.file else args.out)
     root.mkdir(exist_ok=True)
-    pdfs = [Path(args.file)] if args.file else list(root.rglob("*.pdf"))
+    pdfs = [Path(args.file)] if args.file else list(walk_pdfs(root))
     if not pdfs: sys.exit("No se encontraron PDFs")
-
     det_rows, def_rows, are_rows, tot_rows = [], [], [], []
     for p in pdfs:
         res = parse_one(p)
         if res:
             d, defs, a, t = res
             det_rows.append(d); def_rows.extend(defs); are_rows.extend(a); tot_rows.append(t)
-
     DETALLE_COLS = ["id_revision", "archivo", "burro", "referencia", "estilo", "lote", "lote_cadena", "telar", "longitud_m", "defectos_total", "puntos_header", "puntos_100m", "puntos_100m2", "ancho_pza", "ancho_min", "ancho_max", "fecha_inicio", "fecha_fin", "tiempo_inspeccion", "inspector", "total_puntos_tabla"]
     DEFECTOS_COLS = ["id_revision", "posicion", "puntos", "codigo", "descripcion", "long_defecto", "tot_puntos", "comentarios"]
     AREAS_COLS = ["id_revision", "area", "codigo", "defecto", "frecuencia", "pts_100m2", "metros_defectos", "pts_por_defecto"]
     TOTALES_COLS = ["id_revision", "archivo", "puntos_header", "defectos_header", "defectos_capturados", "defectos_completos", "total_puntos_tabla", "pdf_pts_costuras", "pdf_pts_emporio", "pdf_pts_hilanderia", "pdf_pts_materia_prima", "pdf_pts_planta_acabado", "pdf_pts_humedos", "pdf_pts_tejeduria", "pdf_suma", "calc_pts_costuras", "calc_pts_emporio", "calc_pts_hilanderia", "calc_pts_materia_prima", "calc_pts_planta_acabado", "calc_pts_humedos", "calc_pts_tejeduria", "calc_suma", "cuadra", "descuadre_pts", "ancho_pza", "ancho_min", "ancho_max"]
-
     def escribir_csv(nombre, cols, rows):
         with (root / nombre).open("w", newline="", encoding="utf-8-sig") as f:
             w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
             w.writeheader(); w.writerows(rows)
         log.info("CSV %-22s %5d filas", nombre, len(rows))
-
     escribir_csv("_detalle.csv", DETALLE_COLS, det_rows)
     escribir_csv("_defectos.csv", DEFECTOS_COLS, def_rows)
     escribir_csv("_areas.csv", AREAS_COLS, are_rows)
     escribir_csv("_totales.csv", TOTALES_COLS, tot_rows)
-
+    if not args.file:
+        try:
+            with pd.ExcelWriter(root / "autocoretotal.xlsx", engine="openpyxl") as w:
+                pd.DataFrame(det_rows).to_excel(w, sheet_name="detalle", index=False)
+                pd.DataFrame(def_rows).to_excel(w, sheet_name="defectos", index=False)
+                pd.DataFrame(are_rows).to_excel(w, sheet_name="areas", index=False)
+                pd.DataFrame(tot_rows).to_excel(w, sheet_name="totales", index=False)
+        except Exception as e: log.warning("No se pudo escribir XLSX: %s", e)
     if args.sync_dashboard and not args.file:
         dash = Path("dashboard/data")
         dash.mkdir(exist_ok=True)
@@ -212,7 +213,6 @@ def main():
             src = root / nombre
             if src.exists(): shutil.copy2(src, dash / nombre)
         log.info("Sync -> %s", dash.resolve())
-
     print(f"\nProcesados: {len(det_rows)} PDFs | Cuadran: {sum(1 for t in tot_rows if t['cuadra']=='OK')} / {len(tot_rows)}")
 
 if __name__ == "__main__":
