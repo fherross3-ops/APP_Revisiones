@@ -1738,55 +1738,5 @@ window.addEventListener('DOMContentLoaded', async () => {
     wireUi();
     await autoLoad();
 });
-// ==========================================
-// CARGA AUTOMÁTICA DE DATOS AL INICIAR EL DASHBOARD
-// ==========================================
-document.addEventListener('DOMContentLoaded', () => {
-    console.log("🔄 Intentando cargar datos automáticamente desde la carpeta 'data/'...");
 
-    const archivos = [
-        'data/_detalle.csv', 
-        'data/_defectos.csv', 
-        'data/_areas.csv', 
-        'data/_totales.csv'
-    ];
-
-    const promesas = archivos.map(ruta => 
-        fetch(ruta)
-            .then(response => {
-                if (!response.ok) throw new Error(`No se encontró: ${ruta} (Status: ${response.status})`);
-                return response.text();
-            })
-    );
-
-    Promise.all(promesas)
-        .then(([textoDetalle, textoDefectos, textoAreas, textoTotales]) => {
-            console.log("✅ Archivos CSV cargados exitosamente. Procesando con PapaParse...");
-            
-            // Procesamos los textos exactamente como lo hace tu importador manual
-            const detalle = Papa.parse(textoDetalle, { header: true, dynamicTyping: true, skipEmptyLines: true }).data;
-            const defectos = Papa.parse(textoDefectos, { header: true, dynamicTyping: true, skipEmptyLines: true }).data;
-            const areas = Papa.parse(textoAreas, { header: true, dynamicTyping: true, skipEmptyLines: true }).data;
-            const totales = Papa.parse(textoTotales, { header: true, dynamicTyping: true, skipEmptyLines: true }).data;
-
-            console.log(`📊 Datos listos: ${detalle.length} detalles, ${defectos.length} defectos, ${areas.length} áreas, ${totales.length} totales.`);
-
-            // ⚠️ IMPORTANTE: Reemplaza 'renderizarDashboard' con el nombre real de la función 
-            // en tu app.js que toma estos 4 arreglos y dibuja las tablas/gráficos.
-            // Nombres comunes: renderizarDashboard, procesarDatos, actualizarVistas, cargarDatos, etc.
-            
-            if (typeof renderizarDashboard === 'function') {
-                renderizarDashboard(detalle, defectos, areas, totales);
-            } else if (typeof procesarDatos === 'function') {
-                procesarDatos(detalle, defectos, areas, totales);
-            } else if (typeof actualizarVistas === 'function') {
-                actualizarVistas(detalle, defectos, areas, totales);
-            } else {
-                console.warn("⚠️ No se encontró la función de renderizado. Revisa el nombre de la función en tu app.js y actualiza este bloque.");
-            }
-        })
-        .catch(error => {
-            console.error("❌ No se pudieron cargar los archivos automáticamente:", error);
-            console.log("💡 Consejo: Asegúrate de que la carpeta 'data/' esté en el mismo nivel que el index.html y contenga los 4 archivos CSV.");
-        });
 });
