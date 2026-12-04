@@ -1198,18 +1198,24 @@ function rollo_renderHistograma() {
     const metrica = state.rollo.metrica;
 
     const detalles = rollo_detallesDeLotes(ids);
-    const maxLen = Math.max(...detalles.map(d => d._metros), 1);
-    const nFranjas = Math.ceil(maxLen / franja) || 1;
-    const buckets = new Array(nFranjas).fill(0);
+   // DESPUÉS (correcto - ignora defectos fuera del rollo):
+const maxLen = Math.max(...detalles.map(d => d._metros), 1);
 
-    ids.forEach(id => {
-        for (const d of rollo_defectosDeLote(id)) {
-            if (state.rollo.codigosOff.has(d.codigo)) continue;
-            const f = Math.min(nFranjas - 1, Math.floor((d.posicion - 1) / franja));
-            if (f < 0) continue;
-            buckets[f] += metrica === 'puntos' ? (d.tot_puntos || 1) : 1;
-        }
-    });
+
+const nFranjas = Math.ceil(maxLen / franja) || 1;
+const buckets = new Array(nFranjas).fill(0);
+ids.forEach(id => {
+    const det = detalles.find(d => d._id === id);
+    const rolloLen = det?._metros || maxLen;  // longitud real de este rollo
+    for (const d of rollo_defectosDeLote(id)) {
+        if (state.rollo.codigosOff.has(d.codigo)) continue;
+        if (d.posicion > rolloLen) continue;   // ← IGNORA defectos fuera del rollo
+        if (d.posicion <= 0) continue;
+        const f = Math.min(nFranjas - 1, Math.floor((d.posicion - 1) / franja));
+        if (f < 0) continue;
+        buckets[f] += metrica === 'puntos' ? (d.tot_puntos || 1) : 1;
+    }
+});
 
     const labels = buckets.map((_, i) => `${i * franja}–${(i + 1) * franja}m`);
 
