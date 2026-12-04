@@ -994,12 +994,14 @@ function rollo_renderSelectorLotes() {
     });
 }
 
+/* ==================== MAPA DEL ROLLO (CORREGIDO Y ROBUSTO) ==================== */
+
 function rollo_renderCodigos() {
     const cont = document.getElementById('rollo-codigos');
     if (!cont) return;
     const ids = new Set(state.rollo.lotesSel);
     if (!ids.size) {
-        cont.innerHTML = '<span class="cod-label">Códigos</span><em style="color:var(--muted)">Seleccioná al menos un lote</em>';
+        cont.innerHTML = '<span class="cod-label">Códigos</span> <em style="color:var(--muted)">Seleccioná al menos un lote</em>';
         return;
     }
     const map = new Map();
@@ -1010,7 +1012,6 @@ function rollo_renderCodigos() {
         }
     }
     const codigos = [...map.entries()].sort((a, b) => b[1].frecuencia - a[1].frecuencia);
-
     cont.innerHTML = '<span class="cod-label">Códigos</span>' + codigos.map(([cod, info]) => {
         const off = state.rollo.codigosOff.has(cod);
         return `<span class="cod-tag ${off ? 'off' : ''}" data-cod="${cod}">
@@ -1019,7 +1020,7 @@ function rollo_renderCodigos() {
                     <span style="color:var(--muted);font-weight:600">${info.frecuencia}</span>
                 </span>`;
     }).join('');
-
+    
     cont.querySelectorAll('.cod-tag').forEach(tag => tag.onclick = () => {
         const cod = tag.dataset.cod;
         const off = new Set(state.rollo.codigosOff);
@@ -1034,10 +1035,8 @@ function rollo_renderCodigos() {
 function rollo_renderMapa() {
     const canvas = document.getElementById('rollo-mapa');
     if (!canvas) return;
-
-    // *** Orden por cadena ascendente ***
     const ids = rollo_lotesSelOrdenados();
-
+    
     if (!ids.length) {
         canvas.width = canvas.clientWidth || 1000;
         canvas.height = 180;
@@ -1054,154 +1053,122 @@ function rollo_renderMapa() {
     const cssWidth = (canvas.parentElement.clientWidth || 1000) - 28;
     const lanes = ids.length;
     const laneH = 46;
-    const marginL = 100, marginR = 30, marginTop = 20, marginBot = 30;
+    const marginL = 120, marginR = 30, marginTop = 20, marginBot = 30;
     const cssHeight = marginTop + lanes * laneH + marginBot;
-
+    
     canvas.style.width = cssWidth + 'px';
     canvas.style.height = cssHeight + 'px';
     canvas.width = cssWidth * dpr;
     canvas.height = cssHeight * dpr;
-
+    
     const ctx = canvas.getContext('2d');
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, cssWidth, cssHeight);
 
     const detalles = rollo_detallesDeLotes(ids);
-    const maxLen = Math.max(...detalles.map(d => d._metros), 1);
+    
+    // 🧠 CÁLCULO INTELIGENTE DE LONGITUD: Si _metros es 0, usamos la posición máxima del defecto + 10%
+    const getLen = (det) => {
+        let len = det._metros;
+        if (!len || len <= 0) {
+            const defs = rollo_defectosDeLote(det._id);
+            const maxPos = defs.reduce((max, d) => Math.max(max, d.posicion || 0), 0);
+            return maxPos > 0 ? Math.ceil(maxPos * 1.1) : 1000; // Fallback a 1000m si no hay nada
+        }
+        return len;
+    };
+
+    const maxLen = Math.max(...detalles.map(getLen), 1000); // Mínimo 1000m para que la escala se vea bien
     const plotW = cssWidth - marginL - marginR;
 
+    // Fondo y ejes
     ctx.fillStyle = '#fafbfd';
     ctx.fillRect(marginL, marginTop, plotW, lanes * laneH);
-
+    
     const stepMs = maxLen > 5000 ? 1000 : maxLen > 2000 ? 500 : maxLen > 1000 ? 250 : 100;
     ctx.strokeStyle = '#e3e8ee';
     ctx.fillStyle = '#6b7280';
     ctx.font = '11px system-ui';
     ctx.textAlign = 'center';
+    
     for (let m = 0; m <= maxLen; m += stepMs) {
         const x = marginL + (m / maxLen) * plotW;
         ctx.beginPath();
         ctx.moveTo(x, marginTop);
         ctx.lineTo(x, marginTop + lanes * laneH);
         ctx.stroke();
-        ctx.fillText(`${m}`, x, marginTop + lanes * laneH + 16);
-    }
-
-    ctx.fillStyle = '#6b7280';
-    ctx.font = '11px system-ui';
-    ctx.textAlign = 'center';
-    ctx.fillText('Metros desde el inicio del rollo (1 = arranque)', marginL + plotW / 2, cssHeight - 6);
-
-  // Dentro de rollo_renderMapa(), busca el ids.forEach y ajústalo así:
-ids.forEach((id, idx) => {
-    const det = detalles.find(d => d._id === id);
-    if (!det) return;
-    
-    const pos = idx + 1;
-    const y0 = marginTop + idx * laneH + laneH / 2;
-    
-    // CORRECCIÓN: Usar la longitud real del rollo. Si es 0 o inválida, usar un fallback de 1000m
-    const loteLen = (parseFloat(det._metros) > 0) ? parseFloat(det._metros) : 1000;
-    
-    // Etiqueta con posición #N y longitud real
-    ctx.fillStyle = '#0066cc';
-    ctx.font = 'bold 11px system-ui';
-    ctx.textAlign = 'right';
-    ctx.fillText(`#${pos}`, marginL - 8, y0 - 4);
-    ctx.fillStyle = '#1a2332';
-    ctx.font = 'bold 12px system-ui';
-    ctx.fillText(`ID ${id} (${loteLen}m)`, marginL - 8, y0 + 9); // <-- Muestra la longitud aquí
-    ctx.font = '10px system-ui';
-    ctx.fillStyle = '#6b7280';
-    const lcTxt = det._lc_ok === false
-        ? `T${det._telar} · L${det._lote_base} · ⚠`
-        : `T${det._telar} · L${det._lote_base} C${det._cadena_num}`;
-    ctx.fillText(`${lcTxt}`, marginL - 8, y0 + 21);
-    
-    const x0 = marginL;
-    const x1 = marginL + (loteLen / maxLen) * plotW; // <-- La barra se dibuja hasta su longitud real
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.lineTo(x1, y0);
-    ctx.stroke();
-    
-    const defectos = rollo_defectosDeLote(id);
-    if (defectos.length === 0) {
-        ctx.fillStyle = '#dc2626';
-        ctx.font = '11px system-ui';
-        ctx.textAlign = 'left';
-        ctx.fillText(`(sin defectos)`, marginL, y0 + 4);
+        ctx.fillText(`${m}m`, x, marginTop + lanes * laneH + 16);
     }
     
-    defectos.forEach(d => {
-        if (state.rollo.codigosOff.has(d.codigo)) return;
-        if (!d.posicion || d.posicion <= 0) return;
+    ctx.fillText('Metros desde el inicio del rollo', marginL + plotW / 2, cssHeight - 6);
+
+    ids.forEach((id, idx) => {
+        const det = detalles.find(d => d._id === id);
+        if (!det) return;
         
-        // CORRECCIÓN: El defecto se ubica proporcionalmente a la longitud de ESTE rollo
-        const x = x0 + (Math.min(d.posicion, loteLen) / maxLen) * plotW;
-        const color = colorPorCodigo(d.codigo);
-        const radio = Math.max(3, Math.min(6, 3 + (d.tot_puntos || 1) * 0.4));
+        const loteLen = getLen(det);
+        const y0 = marginTop + idx * laneH + laneH / 2;
         
-        if (d.long_defecto > 0) {
-            const xEnd = x0 + (Math.min(d.posicion + d.long_defecto, loteLen) / maxLen) * plotW;
-            ctx.fillStyle = color + '55';
-            ctx.fillRect(x, y0 - 6, Math.max(2, xEnd - x), 12);
-        }
+        // Etiqueta del rollo
+        ctx.fillStyle = '#0066cc';
+        ctx.font = 'bold 11px system-ui';
+        ctx.textAlign = 'right';
+        ctx.fillText(`#${idx + 1}`, marginL - 8, y0 - 4);
+        
+        ctx.fillStyle = '#1a2332';
+        ctx.font = 'bold 12px system-ui';
+        ctx.fillText(`ID ${id} (${loteLen}m)`, marginL - 8, y0 + 9);
+        
+        ctx.font = '10px system-ui';
+        ctx.fillStyle = '#6b7280';
+        const lcTxt = det._lc_ok === false
+            ? `T${det._telar} · L${det._lote_base} · ⚠`
+            : `T${det._telar} · L${det._lote_base} C${det._cadena_num}`;
+        ctx.fillText(lcTxt, marginL - 8, y0 + 21);
+        
+        // Línea del rollo
+        const x0 = marginL;
+        const x1 = marginL + (loteLen / maxLen) * plotW;
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(x, y0, radio, 0, Math.PI * 2);
-        ctx.fillStyle = color;
-        ctx.fill();
-        ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 1;
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y0);
         ctx.stroke();
-    });
-});
-
-    canvas._hoverData = { ids, detalles, maxLen, marginL, marginTop, laneH, plotW };
-
-    if (!canvas._hoverHandler) {
-        const tooltip = document.createElement('div');
-        tooltip.id = 'rollo-tooltip';
-        tooltip.style.cssText = 'position:fixed;background:#111827;color:#fff;' +
-            'padding:6px 10px;border-radius:6px;font-size:12px;pointer-events:none;' +
-            'z-index:300;display:none;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.3)';
-        document.body.appendChild(tooltip);
-
-        canvas.addEventListener('mousemove', e => {
-            const hd = canvas._hoverData;
-            if (!hd) return;
-            const rect = canvas.getBoundingClientRect();
-            const mx = e.clientX - rect.left;
-            const my = e.clientY - rect.top;
-            if (mx < hd.marginL || mx > hd.marginL + hd.plotW) {
-                tooltip.style.display = 'none'; return;
+        
+        // Defectos
+        const defectos = rollo_defectosDeLote(id);
+        if (defectos.length === 0) {
+            ctx.fillStyle = '#dc2626';
+            ctx.font = '11px system-ui';
+            ctx.textAlign = 'left';
+            ctx.fillText('(sin defectos)', marginL, y0 + 4);
+        }
+        
+        defectos.forEach(d => {
+            if (state.rollo.codigosOff.has(d.codigo)) return;
+            if (!d.posicion) return;
+            
+            // La posición se escala contra la longitud REAL (o estimada) de ESTE rollo
+            const x = x0 + (Math.min(d.posicion, loteLen) / maxLen) * plotW;
+            const color = colorPorCodigo(d.codigo);
+            const radio = Math.max(3, Math.min(6, 3 + (d.tot_puntos || 1) * 0.4));
+            
+            if (d.long_defecto > 0) {
+                const xEnd = x0 + (Math.min(d.posicion + d.long_defecto, loteLen) / maxLen) * plotW;
+                ctx.fillStyle = color + '55';
+                ctx.fillRect(x, y0 - 6, Math.max(2, xEnd - x), 12);
             }
-            const idx = Math.floor((my - hd.marginTop) / hd.laneH);
-            if (idx < 0 || idx >= hd.ids.length) { tooltip.style.display = 'none'; return; }
-            const id = hd.ids[idx];
-            const det = hd.detalles.find(d => d._id === id);
-            if (!det) { tooltip.style.display = 'none'; return; }
-            const metro = ((mx - hd.marginL) / hd.plotW) * hd.maxLen;
-            const toleranciaM = (8 / hd.plotW) * hd.maxLen;
-            const cercanos = rollo_defectosDeLote(id)
-                .filter(d => !state.rollo.codigosOff.has(d.codigo))
-                .filter(d => Math.abs(d.posicion - metro) <= toleranciaM);
-            if (!cercanos.length) { tooltip.style.display = 'none'; return; }
-            const d = cercanos[0];
-            tooltip.innerHTML = `#${idx + 1} · ID ${d.id_revision} · <b>${d.posicion} m</b><br>
-                <span style="color:${colorPorCodigo(d.codigo)}">●</span>
-                ${d.codigo} · ${d.descripcion}${d.long_defecto > 0 ? ` · ${d.long_defecto}m` : ''}
-                ${d.tot_puntos ? ` · ${d.tot_puntos} pts` : ''}
-                ${d.comentarios ? `<br><em style="color:#9ca3af">${d.comentarios}</em>` : ''}`;
-            tooltip.style.display = 'block';
-            tooltip.style.left = (e.clientX + 12) + 'px';
-            tooltip.style.top = (e.clientY + 12) + 'px';
+            
+            ctx.beginPath();
+            ctx.arc(x, y0, radio, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 1;
+            ctx.stroke();
         });
-        canvas.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
-        canvas._hoverHandler = true;
-    }
+    });
 }
 
 function rollo_renderHistograma() {
