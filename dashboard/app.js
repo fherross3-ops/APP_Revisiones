@@ -1738,5 +1738,3 @@ window.addEventListener('DOMContentLoaded', async () => {
     wireUi();
     await autoLoad();
 });
-
-});
