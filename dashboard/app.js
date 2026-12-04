@@ -144,7 +144,8 @@ function unirDetalleTotales() {
             _lote_base: lc.lote,
             _cadena_num: lc.cadena,
             _lc_ok: lc.ok,
-            _metros: num(d.longitud_m) || 0,
+           // Dentro de unirDetalleTotales(), reemplaza la línea de _metros por esta:
+_metros: parseFloat(d.longitud_m) || 0,
             _pts:   num(d.puntos_header) || 0,
             _pts100: num(d.puntos_100m2),
             _pts100m: num(d.puntos_100m),
@@ -884,6 +885,22 @@ function rollo_defectosDeLote(id) {
     })).sort((a, b) => a.posicion - b.posicion);
 }
 
+function actualizarSugerenciasRollo() {
+    const datos = getDetalleFiltrado();
+    // Obtener valores únicos y ordenados de los datos ya filtrados por fecha
+    const lotes = [...new Set(datos.map(d => d._lote_base).filter(Boolean))].sort();
+    const cadenas = [...new Set(datos.map(d => d._cadena_num).filter(Boolean))].sort();
+
+    const dlLotes = document.getElementById('datalist-lotes');
+    if (dlLotes) dlLotes.innerHTML = lotes.map(l => `<option value="${l}">`).join('');
+
+    const dlCadenas = document.getElementById('datalist-cadenas');
+    if (dlCadenas) dlCadenas.innerHTML = cadenas.map(c => `<option value="${c}">`).join('');
+}
+
+
+
+
 function rollo_lotesDisponibles() {
     return getDetalleFiltrado()
         .filter(d => {
@@ -1075,68 +1092,72 @@ function rollo_renderMapa() {
     ctx.textAlign = 'center';
     ctx.fillText('Metros desde el inicio del rollo (1 = arranque)', marginL + plotW / 2, cssHeight - 6);
 
-    ids.forEach((id, idx) => {
-        const det = detalles.find(d => d._id === id);
-        if (!det) return;
-        const pos = idx + 1;
-        const y0 = marginTop + idx * laneH + laneH / 2;
-        const loteLen = det._metros || 1;
-
-        // Etiqueta con posición #N
-        ctx.fillStyle = '#0066cc';
-        ctx.font = 'bold 11px system-ui';
-        ctx.textAlign = 'right';
-        ctx.fillText(`#${pos}`, marginL - 8, y0 - 4);
-
-        ctx.fillStyle = '#1a2332';
-        ctx.font = 'bold 12px system-ui';
-        ctx.fillText(`ID ${id}`, marginL - 8, y0 + 9);
-
-        ctx.font = '10px system-ui';
-        ctx.fillStyle = '#6b7280';
-        const lcTxt = det._lc_ok === false
-            ? `T${det._telar} · L${det._lote_base} · ⚠`
-            : `T${det._telar} · L${det._lote_base} C${det._cadena_num}`;
-        ctx.fillText(`${lcTxt} · ${loteLen}m`, marginL - 8, y0 + 21);
-
-        const x0 = marginL;
-        const x1 = marginL + (loteLen / maxLen) * plotW;
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y0);
-        ctx.stroke();
-
-        const defectos = rollo_defectosDeLote(id);
-        if (defectos.length === 0) {
-            ctx.fillStyle = '#dc2626';
-            ctx.font = '11px system-ui';
-            ctx.textAlign = 'left';
-            ctx.fillText(`(sin defectos para ID ${id})`, marginL, y0 + 4);
+  // Dentro de rollo_renderMapa(), busca el ids.forEach y ajústalo así:
+ids.forEach((id, idx) => {
+    const det = detalles.find(d => d._id === id);
+    if (!det) return;
+    
+    const pos = idx + 1;
+    const y0 = marginTop + idx * laneH + laneH / 2;
+    
+    // CORRECCIÓN: Usar la longitud real del rollo. Si es 0 o inválida, usar un fallback de 1000m
+    const loteLen = (parseFloat(det._metros) > 0) ? parseFloat(det._metros) : 1000;
+    
+    // Etiqueta con posición #N y longitud real
+    ctx.fillStyle = '#0066cc';
+    ctx.font = 'bold 11px system-ui';
+    ctx.textAlign = 'right';
+    ctx.fillText(`#${pos}`, marginL - 8, y0 - 4);
+    ctx.fillStyle = '#1a2332';
+    ctx.font = 'bold 12px system-ui';
+    ctx.fillText(`ID ${id} (${loteLen}m)`, marginL - 8, y0 + 9); // <-- Muestra la longitud aquí
+    ctx.font = '10px system-ui';
+    ctx.fillStyle = '#6b7280';
+    const lcTxt = det._lc_ok === false
+        ? `T${det._telar} · L${det._lote_base} · ⚠`
+        : `T${det._telar} · L${det._lote_base} C${det._cadena_num}`;
+    ctx.fillText(`${lcTxt}`, marginL - 8, y0 + 21);
+    
+    const x0 = marginL;
+    const x1 = marginL + (loteLen / maxLen) * plotW; // <-- La barra se dibuja hasta su longitud real
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y0);
+    ctx.stroke();
+    
+    const defectos = rollo_defectosDeLote(id);
+    if (defectos.length === 0) {
+        ctx.fillStyle = '#dc2626';
+        ctx.font = '11px system-ui';
+        ctx.textAlign = 'left';
+        ctx.fillText(`(sin defectos)`, marginL, y0 + 4);
+    }
+    
+    defectos.forEach(d => {
+        if (state.rollo.codigosOff.has(d.codigo)) return;
+        if (!d.posicion || d.posicion <= 0) return;
+        
+        // CORRECCIÓN: El defecto se ubica proporcionalmente a la longitud de ESTE rollo
+        const x = x0 + (Math.min(d.posicion, loteLen) / maxLen) * plotW;
+        const color = colorPorCodigo(d.codigo);
+        const radio = Math.max(3, Math.min(6, 3 + (d.tot_puntos || 1) * 0.4));
+        
+        if (d.long_defecto > 0) {
+            const xEnd = x0 + (Math.min(d.posicion + d.long_defecto, loteLen) / maxLen) * plotW;
+            ctx.fillStyle = color + '55';
+            ctx.fillRect(x, y0 - 6, Math.max(2, xEnd - x), 12);
         }
-        defectos.forEach(d => {
-            if (state.rollo.codigosOff.has(d.codigo)) return;
-            if (!d.posicion) return;
-            const x = x0 + (Math.min(d.posicion, loteLen) / maxLen) * plotW;
-            const color = colorPorCodigo(d.codigo);
-            const radio = Math.max(3, Math.min(6, 3 + (d.tot_puntos || 1) * 0.4));
-
-            if (d.long_defecto > 0) {
-                const xEnd = x0 + (Math.min(d.posicion + d.long_defecto, loteLen) / maxLen) * plotW;
-                ctx.fillStyle = color + '55';
-                ctx.fillRect(x, y0 - 6, Math.max(2, xEnd - x), 12);
-            }
-
-            ctx.beginPath();
-            ctx.arc(x, y0, radio, 0, Math.PI * 2);
-            ctx.fillStyle = color;
-            ctx.fill();
-            ctx.strokeStyle = '#fff';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-        });
+        ctx.beginPath();
+        ctx.arc(x, y0, radio, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1;
+        ctx.stroke();
     });
+});
 
     canvas._hoverData = { ids, detalles, maxLen, marginL, marginTop, laneH, plotW };
 
@@ -1290,6 +1311,7 @@ function renderRolloTabla() {
 }
 
 function renderRollo() {
+    actualizarSugerenciasRollo(); // <-- AGREGA ESTA LÍNEA
     rollo_renderFiltros();
     rollo_renderSelectorLotes();
     rollo_renderCodigos();

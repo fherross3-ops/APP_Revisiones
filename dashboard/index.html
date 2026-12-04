@@ -209,13 +209,17 @@
                     </select>
                 </div>
                 <div class="rc-group">
-                    <label>Filtrar por lote (6 dígitos)</label>
-                    <input type="text" id="rollo-filtro-lote" placeholder="Ej: 402221">
-                </div>
-                <div class="rc-group">
-                    <label>Filtrar por cadena (2 dígitos)</label>
-                    <input type="text" id="rollo-filtro-cadena" placeholder="Ej: 06">
-                </div>
+                    <!-- Busca esta parte en index.html y reemplázala -->
+<div class="rc-group">
+    <label>Filtrar por lote (6 dígitos)</label>
+    <input type="text" id="rollo-filtro-lote" list="datalist-lotes" placeholder="Ej: 402221">
+    <datalist id="datalist-lotes"></datalist>
+</div>
+<div class="rc-group">
+    <label>Filtrar por cadena (2 dígitos)</label>
+    <input type="text" id="rollo-filtro-cadena" list="datalist-cadenas" placeholder="Ej: 06">
+    <datalist id="datalist-cadenas"></datalist>
+</div>
                 <div class="rc-group">
                     <label>Lotes a analizar (máx. 9)</label>
                     <div class="rc-multiselect" id="rollo-lotes"></div>
