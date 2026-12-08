@@ -406,7 +406,7 @@ function renderFiltros(tabla, rows, columnas) {
         const rerender = debounce(() => {
             const activo = document.activeElement;
             const esFiltro = activo && activo.dataset && activo.dataset.col;
-            const colActiva = esFiltro ? activo.dataset.col : null;
+            const colActiva = esFiltro ? activo.dataset.col: null;
             const boundActiva = esFiltro ? activo.dataset.bound : null;
             const cursorPos = esFiltro && activo.setSelectionRange ? activo.selectionStart : null;
 
