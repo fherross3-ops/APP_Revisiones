@@ -1673,6 +1673,11 @@ function wireUi() {
     }
     const rolloFiltroLote = document.getElementById('rollo-filtro-lote');
     if (rolloFiltroLote) {
+        rolloFiltroLote.onfocus = () => {
+            rolloFiltroLote.value = '';
+            state.rollo.filtroLote = '';
+            renderRollo();
+        };
         rolloFiltroLote.oninput = debounce(() => {
             state.rollo.filtroLote = rolloFiltroLote.value.trim();
             const visibles = new Set(rollo_lotesDisponibles().map(l => l.id));
@@ -1683,6 +1688,11 @@ function wireUi() {
     }
     const rolloFiltroCadena = document.getElementById('rollo-filtro-cadena');
     if (rolloFiltroCadena) {
+        rolloFiltroCadena.onfocus = () => {
+            rolloFiltroCadena.value = '';
+            state.rollo.filtroCadena = '';
+            renderRollo();
+        };
         rolloFiltroCadena.oninput = debounce(() => {
             state.rollo.filtroCadena = rolloFiltroCadena.value.trim();
             const visibles = new Set(rollo_lotesDisponibles().map(l => l.id));
