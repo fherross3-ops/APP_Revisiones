@@ -885,26 +885,27 @@ function rollo_defectosDeLote(id) {
 }
 
 function rollo_lotesDisponibles() {
-    return getDetalleFiltrado()
-        .filter(d => {
-            if (state.rollo.filtroTelar && d._telar !== state.rollo.filtroTelar) return false;
-            if (state.rollo.filtroLote && !txt(d._lote_base).includes(state.rollo.filtroLote)) return false;
-            if (state.rollo.filtroCadena && !txt(d._cadena_num).includes(state.rollo.filtroCadena)) return false;
-            return true;
-        })
-        .map(d => ({
-            id: d._id,
-            burro: d.burro,
-            telar: d._telar,
-            estilo: d._estilo,
-            ref: d.referencia,
-            fecha: d._fecha,
-            metros: d._metros,
-            lote_base: d._lote_base,
-            cadena_num: d._cadena_num,
-            lc_ok: d._lc_ok,
-        }))
-        .sort((a, b) => a.fecha.localeCompare(b.fecha) || Number(b.id) - Number(a.id));
+    const detFiltrado = getDetalleFiltrado();
+    return detFiltrado
+    .filter(d => {
+        if (state.rollo.filtroTelar && d._telar !== state.rollo.filtroTelar) return false;
+        if (state.rollo.filtroLote && !txt(d._lote_base).includes(state.rollo.filtroLote)) return false;
+        if (state.rollo.filtroCadena && !txt(d._cadena_num).includes(state.rollo.filtroCadena)) return false;
+        return true;
+    })
+    .map(d => ({
+        id: d._id,
+        burro: d.burro,
+        telar: d._telar,
+        estilo: d._estilo,
+        ref: d.referencia,
+        fecha: d._fecha,
+        metros: d._metros,
+        lote_base: d._lote_base,
+        cadena_num: d._cadena_num,
+        lc_ok: d._lc_ok,
+    }))
+    .sort((a, b) => a.fecha.localeCompare(b.fecha) || Number(b.id) - Number(a.id));
 }
 
 function rollo_renderFiltros() {
@@ -1202,14 +1203,14 @@ function rollo_renderHistograma() {
     const nFranjas = Math.ceil(maxLen / franja) || 1;
     const buckets = new Array(nFranjas).fill(0);
 
-    ids.forEach(id => {
-        for (const d of rollo_defectosDeLote(id)) {
-            if (state.rollo.codigosOff.has(d.codigo)) continue;
-            const f = Math.min(nFranjas - 1, Math.floor((d.posicion - 1) / franja));
-            if (f < 0) continue;
-            buckets[f] += metrica === 'puntos' ? (d.tot_puntos || 1) : 1;
-        }
-    });
+ids.forEach(id => {
+    for (const d of rollo_defectosDeLote(id)) {
+        if (state.rollo.codigosOff.has(d.codigo)) continue; // ← AGREGAR ESTA LÍNEA
+        const f = Math.min(nFranjas - 1, Math.floor((d.posicion - 1) / franja));
+        if (f < 0) continue;
+        buckets[f] += metrica === 'puntos' ? (d.tot_puntos || 1) : 1;
+    }
+});
 
     const labels = buckets.map((_, i) => `${i * franja}–${(i + 1) * franja}m`);
 
