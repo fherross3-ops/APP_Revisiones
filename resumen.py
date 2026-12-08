@@ -18,6 +18,8 @@ def cargar(root, desde, hasta):
     tot = _leer_csv(root / "_totales.csv")
     
     det["fecha"] = det["fecha_inicio"].str.slice(0, 10)
+    if "lote" not in det.columns:
+        det["lote"] = det["lote_cadena"].fillna("").astype(str).str.slice(0, 6)
     if desde: det = det[det["fecha"] >= desde]
     if hasta: det = det[det["fecha"] <= hasta]
         

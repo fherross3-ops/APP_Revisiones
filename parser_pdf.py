@@ -573,7 +573,7 @@ def main():
 
     # --- Sincronizar al dashboard ---
     if args.sync_dashboard and not args.file:
-        dash = Path("../dashboard/data")
+        dash = Path("dashboard/data")
         if dash.parent.exists():
             dash.mkdir(exist_ok=True)
             for nombre in ("_detalle.csv", "_defectos.csv",
