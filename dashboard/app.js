@@ -1204,8 +1204,11 @@ function rollo_renderHistograma() {
     const buckets = new Array(nFranjas).fill(0);
 
 ids.forEach(id => {
+    const det = detalles.find(d => d._id === id);
+    const rolloLen = det ? (det._metros || 1000) : 1000;
     for (const d of rollo_defectosDeLote(id)) {
-        if (state.rollo.codigosOff.has(d.codigo)) continue; // ← AGREGAR ESTA LÍNEA
+        if (state.rollo.codigosOff.has(d.codigo)) continue;
+        if (d.posicion > rolloLen || d.posicion <= 0) continue; // ← FILTRO CLAVE
         const f = Math.min(nFranjas - 1, Math.floor((d.posicion - 1) / franja));
         if (f < 0) continue;
         buckets[f] += metrica === 'puntos' ? (d.tot_puntos || 1) : 1;
