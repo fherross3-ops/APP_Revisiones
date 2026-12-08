@@ -6,7 +6,7 @@ from pathlib import Path
 hoy = datetime.now()
 ayer = hoy - timedelta(days=1)
 FECHA_INICIO = "2026-12-01"
-FECHA_FIN = "2026-12-08"
+FECHA_FIN = "2026-12-07"
 
 print("=" * 70)
 print("🚀 PIPELINE UNIFICADO APP_REVISIONES")
