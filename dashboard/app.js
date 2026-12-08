@@ -918,10 +918,20 @@ function rollo_renderFiltros() {
         selTelar.innerHTML = '<option value="">Todos</option>' +
             telares.map(t => `<option ${t === cur ? 'selected' : ''} value="${t}">T${t}</option>`).join('');
     }
-    const inputLote = document.getElementById('rollo-filtro-lote');
-    if (inputLote) inputLote.value = state.rollo.filtroLote || '';
-    const inputCadena = document.getElementById('rollo-filtro-cadena');
-    if (inputCadena) inputCadena.value = state.rollo.filtroCadena || '';
+    const selLote = document.getElementById('rollo-filtro-lote');
+    if (selLote) {
+        const lotes = [...new Set(getDetalleFiltrado().map(d => d._lote_base).filter(Boolean))].sort();
+        const curLote = state.rollo.filtroLote || '';
+        selLote.innerHTML = '<option value="">Todos</option>' +
+            lotes.map(l => `<option value="${l}" ${l === curLote ? 'selected' : ''}>${l}</option>`).join('');
+    }
+    const selCadena = document.getElementById('rollo-filtro-cadena');
+    if (selCadena) {
+        const cadenas = [...new Set(getDetalleFiltrado().map(d => d._cadena_num).filter(Boolean))].sort();
+        const curCadena = state.rollo.filtroCadena || '';
+        selCadena.innerHTML = '<option value="">Todos</option>' +
+            cadenas.map(c => `<option value="${c}" ${c === curCadena ? 'selected' : ''}>${c}</option>`).join('');
+    }
 }
 
 function rollo_renderSelectorLotes() {
