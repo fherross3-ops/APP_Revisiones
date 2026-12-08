@@ -1673,33 +1673,27 @@ function wireUi() {
     }
     const rolloFiltroLote = document.getElementById('rollo-filtro-lote');
     if (rolloFiltroLote) {
-        rolloFiltroLote.onfocus = () => {
-            rolloFiltroLote.value = '';
-            state.rollo.filtroLote = '';
-            renderRollo();
-        };
-        rolloFiltroLote.oninput = debounce(() => {
-            state.rollo.filtroLote = rolloFiltroLote.value.trim();
+        const lotes = [...new Set(getDetalleFiltrado().map(d => d._lote_base).filter(Boolean))].sort();
+        rolloFiltroLote.innerHTML = '<option value="">Todos</option>' + lotes.map(l => `<option value="${l}" ${state.rollo.filtroLote === l ? 'selected' : ''}>${l}</option>`).join('');
+        rolloFiltroLote.onchange = () => {
+            state.rollo.filtroLote = rolloFiltroLote.value;
             const visibles = new Set(rollo_lotesDisponibles().map(l => l.id));
             state.rollo.lotesSel = state.rollo.lotesSel.filter(id => visibles.has(id));
             renderRollo();
             guardarEstado();
-        }, 300);
+        };
     }
     const rolloFiltroCadena = document.getElementById('rollo-filtro-cadena');
     if (rolloFiltroCadena) {
-        rolloFiltroCadena.onfocus = () => {
-            rolloFiltroCadena.value = '';
-            state.rollo.filtroCadena = '';
-            renderRollo();
-        };
-        rolloFiltroCadena.oninput = debounce(() => {
-            state.rollo.filtroCadena = rolloFiltroCadena.value.trim();
+        const cadenas = [...new Set(getDetalleFiltrado().map(d => d._cadena_num).filter(Boolean))].sort();
+        rolloFiltroCadena.innerHTML = '<option value="">Todos</option>' + cadenas.map(c => `<option value="${c}" ${state.rollo.filtroCadena === c ? 'selected' : ''}>${c}</option>`).join('');
+        rolloFiltroCadena.onchange = () => {
+            state.rollo.filtroCadena = rolloFiltroCadena.value;
             const visibles = new Set(rollo_lotesDisponibles().map(l => l.id));
             state.rollo.lotesSel = state.rollo.lotesSel.filter(id => visibles.has(id));
             renderRollo();
             guardarEstado();
-        }, 300);
+        };
     }
 
     const rolloFranja = document.getElementById('rollo-franja');
