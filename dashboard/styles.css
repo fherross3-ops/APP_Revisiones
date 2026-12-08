@@ -161,3 +161,23 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
 
 #tbl-rollo-detalle{font-size:12px}
 /* Ocultar histograma temporalmente */
+
+/* Ocultar histograma de barras dentro de la pestaña Mapa del Rollo */
+canvas#rollo-histograma {
+    display: none !important;
+}
+
+/* Ocultar también el contenedor padre del histograma si existe */
+.chartbox:has(canvas#rollo-histograma) {
+    display: none !important;
+}
+
+/* Ocultar los controles del histograma (franja, métrica, alcance) */
+#rollo-franja,
+#rollo-metrica,
+#rollo-alcance,
+label[for="rollo-franja"],
+label[for="rollo-metrica"],
+label[for="rollo-alcance"] {
+    display: none !important;
+}
