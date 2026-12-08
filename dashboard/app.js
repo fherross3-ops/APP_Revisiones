@@ -492,7 +492,7 @@ function renderTelar() {
         { key: 'pts100m', label: 'Pts/100m', num: true, render: r => fmtNum.format(r.pts100m) },
         { key: 'def', label: 'Defectos', num: true, render: r => fmtInt.format(r.def) },
         { key: 'topFreq', label: 'Top defecto (frec)', filter: false,
-          render: r => r.topFreq ? `${r.topFreq.codigo} · ${r.topFreq.defecto}` : '' },
+          render: r => r.topFreq ? ${r.topFreq.codigo} · ${r.topFreq.defecto}` : '' },
         { key: 'topPts', label: 'Top defecto (pts)', filter: false,
           render: r => r.topPts ? `${r.topPts.codigo} · ${r.topPts.defecto}` : '' },
         { key: 'areaTop', label: 'Top área', filter: false },
@@ -517,7 +517,7 @@ function renderEstilo() {
         { key: 'pts100', label: 'Pts/100m²', num: true, render: r => fmtNum.format(r.pts100) },
         { key: 'pts100m', label: 'Pts/100m', num: true, render: r => fmtNum.format(r.pts100m) },
         { key: 'topFreq', label: 'Top defecto', filter: false,
-          render: r => r.topFreq ? `${r.topFreq.codigo} · ${r.topFreq.defecto}` : '' },
+          render: r => r.topFreq ? ${r.topFreq.codigo} · ${r.topFreq.defecto}` : '' },
     ];
     const filtrados = aplicarFiltrosTabla('estilo', rows);
     renderFiltros('estilo', rows, cols);
