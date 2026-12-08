@@ -701,15 +701,17 @@ function consulta_campoMap() {
 
 function consulta_poblarSugerencias() {
     const campo = document.getElementById('consulta-campo')?.value || state.consulta.campo;
-    const datalist = document.getElementById('consulta-sugerencias');
-    if (!datalist) return;
+    const select = document.getElementById('consulta-valor');
+    if (!select) return;
 
     const key = consulta_campoMap()[campo] || '_lote_base';
     const valores = [...new Set(
         getDetalleFiltrado().map(r => txt(r[key])).filter(Boolean)
     )].sort();
 
-    datalist.innerHTML = valores.map(v => `<option value="${v}">`).join('');
+    const valorActual = state.consulta.valor || '';
+    select.innerHTML = '<option value="">Seleccionar...</option>' + 
+        valores.map(v => `<option value="${v}" ${v === valorActual ? 'selected' : ''}>${v}</option>`).join('');
 }
 
 function consulta_render() {
@@ -1642,11 +1644,11 @@ function wireUi() {
         };
     }
     if (cValor) {
-        cValor.oninput = debounce(() => {
+        cValor.onchange = () => {
             state.consulta.valor = cValor.value.trim();
             consulta_render();
             guardarEstado();
-        }, 300);
+        };
     }
     if (cOrden) {
         cOrden.onchange = () => {
