@@ -406,7 +406,7 @@ function renderFiltros(tabla, rows, columnas) {
         const rerender = debounce(() => {
             const activo = document.activeElement;
             const esFiltro = activo && activo.dataset && activo.dataset.col;
-            const colActiva = esFiltro ? activo.dataset.col: null;
+            const colActiva = esFiltro ? activo.dataset.col:null;
             const boundActiva = esFiltro ? activo.dataset.bound : null;
             const cursorPos = esFiltro && activo.setSelectionRange ? activo.selectionStart : null;
 
@@ -459,7 +459,7 @@ function renderLotes() {
           render: r => `<span class="badge ${r._cuadra || 'SIN-TOTAL'}">${r._cuadra || '—'}</span>` },
     ];
     renderFiltros('lotes', rows, cols);
-    renderTable('tbl-lotes', cols, rows, { pageKey: 'lotes', defaultSort: { col: '_fecha', dir: 'desc' } });
+    renderTable('tbl-lotes', cols, rows, { pageKey: 'lotes', defaultSort: { col:'_fecha', dir: 'desc' } });
 }
 
 function agruparPor(keyFn) {
@@ -504,7 +504,7 @@ function renderTelar() {
     ];
     const filtrados = aplicarFiltrosTabla('telar', rows);
     renderFiltros('telar', rows, cols);
-    renderTable('tbl-telar', cols, filtrados, { pageKey: 'telar', defaultSort: { col: 'pts100', dir: 'desc' } });
+    renderTable('tbl-telar', cols, filtrados, { pageKey: 'telar', defaultSort: { col:'pts100', dir: 'desc' } });
     graphBarras('chart-telar', filtrados.slice(0, 15), r => 'T' + r.key, r => r.pts100, 'Pts/100m²');
 }
 
@@ -521,7 +521,7 @@ function renderEstilo() {
     ];
     const filtrados = aplicarFiltrosTabla('estilo', rows);
     renderFiltros('estilo', rows, cols);
-    renderTable('tbl-estilo', cols, filtrados, { pageKey: 'estilo', defaultSort: { col: 'pts100', dir: 'desc' } });
+    renderTable('tbl-estilo', cols, filtrados, { pageKey: 'estilo', defaultSort: { col:'pts100', dir: 'desc' } });
     graphBarras('chart-estilo', filtrados.slice(0, 15), r => r.key, r => r.pts100, 'Pts/100m²');
 }
 
@@ -536,7 +536,7 @@ function renderRevisador() {
     ];
     const filtrados = aplicarFiltrosTabla('revisador', rows);
     renderFiltros('revisador', rows, cols);
-    renderTable('tbl-revisador', cols, filtrados, { pageKey: 'revisador', defaultSort: { col: 'n', dir: 'desc' } });
+    renderTable('tbl-revisador', cols, filtrados, { pageKey: 'revisador', defaultSort: { col:'n', dir: 'desc' } });
     graphBarras('chart-revisador', filtrados.slice(0, 15), r => r.key, r => r.pts100, 'Pts/100m²');
 }
 
@@ -561,7 +561,7 @@ function renderDefectoTelar() {
     renderFiltros('defecto-telar', rows, cols);
     renderTable('tbl-defecto-telar', cols, filtrados, {
         pageKey: 'defecto-telar',
-        defaultSort: { col: 'frecuencia', dir: 'desc' },
+        defaultSort: { col:'frecuencia', dir: 'desc' },
     });
 
     const top = [...filtrados].sort((a, b) => b.frecuencia - a.frecuencia).slice(0, 15);
@@ -589,7 +589,7 @@ function renderDefecto() {
     ];
     const filtrados = aplicarFiltrosTabla('defecto', rows);
     renderFiltros('defecto', rows, cols);
-    renderTable('tbl-defecto', cols, filtrados, { pageKey: 'defecto', defaultSort: { col: 'pts', dir: 'desc' } });
+    renderTable('tbl-defecto', cols, filtrados, { pageKey: 'defecto', defaultSort: { col:'pts', dir: 'desc' } });
     graphBarras('chart-defecto', filtrados.slice(0, 15), r => `${r.codigo} ${r.defecto}`.slice(0, 30), r => r.pts, 'Puntos');
 }
 
@@ -786,10 +786,10 @@ function consulta_render() {
     ];
 
     const sortMap = {
-        telar_asc:   { col: 'telar',       dir: 'asc'  },
-        lote_asc:    { col: 'lote_base',   dir: 'asc'  },
-        cadena_asc:  { col: 'cadena_num',  dir: 'asc'  },
-        pts100_desc: { col: 'pts100_pond', dir: 'desc' },
+        telar_asc:   { col:'telar',       dir: 'asc'  },
+        lote_asc:    { col:'lote_base',   dir: 'asc'  },
+        cadena_asc:  { col:'cadena_num',  dir: 'asc'  },
+        pts100_desc: { col:'pts100_pond', dir: 'desc' },
     };
     const defaultSort = sortMap[orden] || sortMap.telar_asc;
 
@@ -1282,7 +1282,7 @@ function renderRolloTabla() {
     ];
     renderTable('tbl-rollo-detalle', cols, rows, {
         pageKey: 'rollo-detalle',
-        defaultSort: { col: 'posicion', dir: 'asc' },
+        defaultSort: { col:'posicion', dir: 'asc' },
     });
 }
 
