@@ -731,8 +731,7 @@ function consulta_render() {
     }
 
     const key = consulta_campoMap()[campo] || '_lote_base';
-    const matches = getDetalleFiltrado().filter(r =>
-        String(r[key] || '').toLowerCase().includes(valor)
+    const matches = getDetalleFiltrado().filter(r => String(r[key] || '').toLowerCase().includes(valor)
     );
 
     if (!matches.length) {
@@ -1362,8 +1361,7 @@ function exportarTabla(nombre) {
             const valor = (state.consulta.valor || '').trim().toLowerCase();
             if (!valor) return [];
             const key = consulta_campoMap()[campo] || '_lote_base';
-            const matches = getDetalleFiltrado().filter(r =>
-                String(r[key] || '').toLowerCase().includes(valor)
+            const matches = getDetalleFiltrado().filter(r => String(r[key] || '').toLowerCase().includes(valor)
             );
             const grupos = new Map();
             for (const r of matches) {
