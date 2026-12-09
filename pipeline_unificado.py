@@ -34,10 +34,10 @@ def hacer_git_push(mensaje):
         if not carpetas:
             print("  ℹ️  No hay carpetas para agregar")
             return
-        subprocess.run(['git', 'add'] + carpetas, check=True)
-        subprocess.run(['git', 'commit', '-m', mensaje], check=True)
-        subprocess.run(['git', 'push', 'origin', 'main'], check=True)
-        print("  ✅ git push completado")
+#         subprocess.run(['git', 'add'] + carpetas, check=True)
+#         subprocess.run(['git', 'commit', '-m', mensaje], check=True)
+#         subprocess.run(['git', 'push', 'origin', 'main'], check=True)
+#         print("  ✅ git push completado")
     except subprocess.CalledProcessError as e:
         print(f"  ⚠️  Git: {e}")
 
